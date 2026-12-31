@@ -44,8 +44,8 @@ object Look {
         item(10, "Sprite_Fright-1080p.mp4", "https://studio.blender.org/films/sprite-fright.mp4", 512 * MB, 512 * MB, Status.COMPLETED)
     }
 
-    /** Where the mouse is, and whether it is held there. */
-    private class Mouse(val x: Float, val y: Float, val hold: Boolean)
+    /** Where the mouse is, and whether it is held there, clicks once, or turns its wheel. */
+    private class Mouse(val x: Float, val y: Float, val hold: Boolean = false, val click: Boolean = false, val wheel: Float = 0f)
 
     private fun shot(name: String, out: File, w: Int, h: Int, frames: Int = 90, mouse: Mouse? = null, content: @androidx.compose.runtime.Composable () -> Unit) {
         val x = System.getProperty("surge.scale")?.toFloatOrNull() ?: 1f // 2 for pictures to show
@@ -57,6 +57,14 @@ object Look {
             fun send(k: androidx.compose.ui.input.pointer.PointerEventType, down: Boolean) = scene.sendPointerEvent(k, at, buttons = androidx.compose.ui.input.pointer.PointerButtons(isPrimaryPressed = down), button = if (down) androidx.compose.ui.input.pointer.PointerButton.Primary else null, timeMillis = t / 1_000_000)
             send(androidx.compose.ui.input.pointer.PointerEventType.Move, false); repeat(20) { scene.render(t).close(); t += 16_666_667 }
             if (m.hold) { send(androidx.compose.ui.input.pointer.PointerEventType.Press, true); repeat(90) { scene.render(t).close(); t += 16_666_667; Thread.sleep(10) } }
+            if (m.click) { send(androidx.compose.ui.input.pointer.PointerEventType.Press, true); scene.render(t).close(); t += 16_666_667; send(androidx.compose.ui.input.pointer.PointerEventType.Release, false) }
+            if (m.wheel != 0f) scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Scroll, at, scrollDelta = androidx.compose.ui.geometry.Offset(0f, m.wheel), timeMillis = t / 1_000_000)
+            if (m.click || m.wheel != 0f) {
+                // The mouse goes away again, so that nothing stays lit.
+                repeat(40) { scene.render(t).close(); t += 16_666_667; Thread.sleep(5) }
+                scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Move, androidx.compose.ui.geometry.Offset(2f, 2f), timeMillis = t / 1_000_000)
+                repeat(200) { scene.render(t).close(); t += 16_666_667 }
+            }
         }
         val img = scene.render(t)
         File(out, "$name.png").writeBytes(img.encodeToData(EncodedImageFormat.PNG)!!.bytes)
@@ -118,9 +126,22 @@ object Look {
             }
             fun page(f: () -> Unit = {}) { Prefs.colors.set("slate"); Updates.setForTests(Updates.State.None); f() }
             window("w-top", 1920, 1080) { page { Ui.details = 1 } }; window("w-list", 1360, 800) { page() }
-            window("w-windows", 1480, 1012) { page() }; window("w-windows-details", 1360, 800) { page { Ui.details = 1 } }; window("w-windows-dark", 1360, 800) { page { Prefs.theme.set(2); Ui.details = 7 } }
-            window("w-windows-settings", 1360, 800) { page { Ui.openSettings() } }
-            window("w-windows-update", 1360, 800) { page { Updates.setForTests(Updates.State.Ready(Updates.News("1.0.7", "", 1, "", listOf("Reads two more sites", "Torrents with many files open faster")))); Ui.over = Over.Update } }
+            // The same six, in the same order, as those of the phone app (PagePicturesTest there).
+            LiveStore.update(2) { it.copy(peakSpeed = (6.9 * MB).toLong(), torrent = it.torrent!!.copy(pieces = BooleanArray(2764) { i -> i < 650 || i % 17 == 0 || i in 1400..1560 }, downloadingPieces = ((650..664) + (1561..1572)).toSet())) }
+            // A folder as on Windows. Here it is just one with a strange name.
+            Prefs.downloadDir.set("C:\\Users\\Me\\Downloads\\Surge"); File(Prefs.downloadDir.value).mkdirs()
+            window("w-details", 1360, 800) { page { Ui.details = 1 } }
+            if (want.any { "w-video".startsWith(it) }) {
+                val yt = FakeYtDlp(File(base, "yt").apply { mkdirs() }).apply { install() }
+                fun v(id: String, h: Int, size: Int) = format(id, "https://r1.googlevideo.com/$id", "mp4", "avc1.640028", w = h * 16 / 9, h = h, size = size * MB, fps = 30)
+                yt.video("aqz-KE-bpKQ", about("Big Buck Bunny", "Blender", 635.0), v("313", 2160, 640), v("271", 1440, 300), v("137", 1080, 158), v("136", 720, 82), v("135", 480, 41), v("134", 360, 24),
+                    format("140", "https://r1.googlevideo.com/140", "m4a", audio = "mp4a.40.2", size = 10_200_000))
+                window("w-video", 1360, 800, 500, Mouse(910f, 435f, click = true)) { page { Ui.over = Over.Add(AddRequest("https://youtu.be/aqz-KE-bpKQ")) } }
+                com.surge.dm.engine.youtube.YtDlp.command = null
+            }
+            window("w-torrent", 1360, 800, mouse = Mouse(1060f, 500f, wheel = 24f)) { page { Ui.details = 2 } }
+            window("w-song", 1360, 800) { page { Prefs.theme.set(2); Ui.details = 7 } }
+            window("w-update", 1360, 800) { page { Updates.setForTests(Updates.State.Ready(Updates.News("1.0.7", "", 1, "", listOf("Reads two more sites", "Torrents with many files open faster")))); Ui.over = Over.Update } }
         }
         // A new version of Surge.
         val news = Updates.News("1.0.7", "${Updates.PAGE}/releases/download/x", 91_000_000, "0".repeat(64), listOf("Videos from two more sites", "Torrents with many files open faster", "The list keeps its place after a download finishes"))

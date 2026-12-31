@@ -1,20 +1,43 @@
 package com.surge.dm
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.SystemUpdateAlt
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.dp
 import com.surge.dm.data.ConnLive
 import com.surge.dm.data.DownloadItem
 import com.surge.dm.data.DownloadStore
@@ -33,7 +56,11 @@ import com.surge.dm.ui.AddDownloadSheet
 import com.surge.dm.ui.AddRequest
 import com.surge.dm.ui.DetailScreen
 import com.surge.dm.ui.HomeScreen
+import com.surge.dm.ui.UpdateDialogContent
 import com.surge.dm.ui.theme.SurgeTheme
+import java.io.File
+import java.nio.file.Files
+import kotlin.math.sin
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -42,9 +69,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
-import java.nio.file.Files
-import kotlin.math.sin
+
+/** How far the torrent's page is moved up, in pixels. */
+private const val SCROLL = 1_400f
 
 // "Slate" of Surge for Windows: the pictures of both stand side by side. (On a phone the colors come from the wallpaper.)
 private val SlateLight = lightColorScheme(
@@ -66,7 +93,10 @@ private val SlateDark = darkColorScheme(
     surfaceContainerHigh = Color(0xFF292A2C), surfaceContainerHighest = Color(0xFF363739), inverseSurface = Color(0xFFE3E2E5), inverseOnSurface = Color(0xFF2F3033),
 )
 
-/** The pictures of the app on its page on GitHub (build/shots/page-*.png), with free films and open programs as examples. */
+/**
+ * The pictures of the app on its page on GitHub (build/shots/page-*.png), with free films and open programs as examples: the
+ * same six, in the same order, as those of Surge for Windows (windows/src/test/kotlin/com/surge/dm/Look.kt, "w-").
+ */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w412dp-h892dp-xhdpi")
@@ -90,14 +120,14 @@ class PagePicturesTest {
         val segs = listOf(1.0, 0.88, 0.71, 0.64, 0.55, 0.47, 0.39, 0.24).mapIndexed { i, f -> Segment(i * part, (i + 1) * part - 1, (part * f).toLong()) }
         add(DownloadItem(1, url = "https://releases.ubuntu.com/24.04.3/ubuntu-24.04.3-desktop-amd64.iso", fileName = "ubuntu-24.04.3-desktop-amd64.iso", dir = dir, threads = 8, createdAt = now - 215_000,
             status = Status.DOWNLOADING, totalBytes = iso, downloadedBytes = segs.sumOf { it.done }, segments = segs, resumable = true, speed = 19_300_000, startedAt = now - 215_000, activeMs = 215_000))
-        LiveStore.update(1) { it.copy(history = List(90) { i -> (17_500_000 + 2_400_000 * sin(i / 9.0) + 900_000 * sin(i / 2.3)).toFloat() }, peakSpeed = 22_200_000, activeConnections = 7,
+        LiveStore.update(1) { it.copy(history = wave(19_300_000f), peakSpeed = 22_200_000, activeConnections = 7,
             connections = segs.mapIndexed { i, s -> ConnLive(s.start, s.end, s.done, if (s.complete) 0 else 2_300_000L + i * 97_000, !s.complete) }) }
-        val pieces = 1_380
-        add(DownloadItem(2, kind = Kind.TORRENT, url = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567", fileName = "Fedora-Workstation-Live-43-1.6.x86_64", dir = dir, threads = 1, createdAt = now - 200_000,
-            status = Status.DOWNLOADING, totalBytes = 2_760 * mb, downloadedBytes = 922 * mb, speed = 6_400_000, startedAt = now - 190_000, activeMs = 190_000))
-        LiveStore.update(2) { it.copy(torrent = TorrentLive(state = "Downloading", peers = 31, seeds = 140, connections = 38, numPieces = pieces, pieceSize = 2 * 1024 * 1024, pieces = BooleanArray(pieces) { i -> i < 330 || i % 13 == 0 || i in 700..790 })) }
+        add(DownloadItem(2, kind = Kind.TORRENT, url = "magnet:?xt=urn:btih:c9e15763f722f23e98a29decdfae341b98d53056", fileName = "Fedora-Workstation-Live-43-1.6.x86_64", dir = dir, threads = 1, createdAt = now - 200_000,
+            status = Status.DOWNLOADING, totalBytes = 2_764 * mb, downloadedBytes = 922 * mb, uploadedBytes = 41 * mb, speed = 6_396_000, startedAt = now - 140_000, activeMs = 140_000))
+        LiveStore.update(2) { it.copy(history = wave(6_396_000f), peakSpeed = 7_235_000, torrent = TorrentLive("Downloading", 34, 18, 34, 210_000, 2764, 1048576, BooleanArray(2764) { i -> i < 650 || i % 17 == 0 || i in 1400..1560 },
+            ((650..664) + (1561..1572)).toSet(), listOf("Fedora/Fedora-Workstation-Live-43-1.6.x86_64.iso" to 2_764 * mb, "Fedora/CHECKSUM" to 2048L), longArrayOf(922 * mb, 2048L), availability = 17.94f)) }
         add(DownloadItem(3, url = "https://download.documentfoundation.org/LibreOffice.apk", fileName = "LibreOffice Viewer.apk", dir = dir, threads = 8, createdAt = now - 60_000, status = Status.QUEUED))
-        add(DownloadItem(4, url = "https://studio.blender.org/films/sintel", fileName = "Sintel - Snow Fight.m4a", dir = dir, threads = 4, createdAt = now - 900_000, status = Status.COMPLETED, totalBytes = 9_860_000, downloadedBytes = 9_860_000, completedAt = now - 1_900_000, picture = site.base + "/p/album.jpg"))
+        add(DownloadItem(4, url = "https://studio.blender.org/films/sintel", fileName = "Sintel - Snow Fight.m4a", dir = dir, threads = 4, createdAt = now - 900_000, status = Status.COMPLETED, totalBytes = 9_860_000, downloadedBytes = 9_860_000, completedAt = now - 1_900_000, picture = site.base + "/p/album.jpg", art = site.base + "/p/album.jpg"))
         add(DownloadItem(5, url = "https://studio.blender.org/films/sprite-fright", fileName = "Sprite Fright.mp4", dir = dir, threads = 4, createdAt = now - 990_000, status = Status.COMPLETED, totalBytes = 512 * mb, downloadedBytes = 512 * mb, completedAt = now - 5_000_000, picture = site.base + "/p/harbour.jpg"))
         add(DownloadItem(6, url = "https://www.gutenberg.org/books.zip", fileName = "gutenberg-books.zip", dir = dir, threads = 4, createdAt = now - 999_000, status = Status.COMPLETED, totalBytes = 356 * mb, downloadedBytes = 356 * mb, completedAt = now - 9_000_000))
     }
@@ -105,6 +135,8 @@ class PagePicturesTest {
         DownloadStore.items.value.forEach { DownloadStore.remove(it.id) }
         site.close(); Prefs.batteryHintDismissed.set(false); Prefs.theme.set(0); Updates.setForTests(Updates.State.None); YtDlp.command = null; YtDlp.forget(); work.deleteRecursively()
     }
+    /** The speed of the last minute. */
+    private fun wave(peak: Float) = List(90) { i -> peak * (0.72f + 0.2f * sin(i / 5f) + 0.08f * sin(i * 1.7f)) }
     private fun add(i: DownloadItem) = DownloadStore.add(i)
 
     private fun settle(n: Int = 10) = repeat(n) { rule.mainClock.advanceTimeBy(200); org.robolectric.shadows.ShadowLooper.idleMainLooper(); Thread.sleep(15) }
@@ -125,10 +157,39 @@ class PagePicturesTest {
 
     @Test fun list() = show("list") { HomeScreen({}, {}, {}) }
     @Test fun details() = show("details", emptyList()) { DetailScreen(1, {}) }
-    @Test fun dark() {
+    @Test fun torrent() {
+        rule.mainClock.autoAdvance = false
+        rule.setContent { Slate { DetailScreen(2, {}) } }
+        settle()
+        // Down to the people it comes from and the map of its pieces.
+        rule.onNode(hasScrollAction()).performTouchInput { swipe(Offset(centerX, bottom - 60f), Offset(centerX, bottom - 60f - SCROLL), durationMillis = 1_500) }
+        settle(20); save("torrent")
+    }
+    /** Dark, with its cover. */
+    @Test fun song() {
         Prefs.theme.set(2)
-        Updates.setForTests(Updates.State.Ready(Updates.News("1.0.30", "", 31_900_000, "", emptyList())))
-        show("dark", listOf(4)) { HomeScreen({}, {}, {}) }
+        rule.mainClock.autoAdvance = false
+        rule.setContent { Slate { DetailScreen(4, {}) } }
+        until { Thumbs.readyFull(DownloadStore.get(4)!!) != null }
+        settle(); save("song")
+    }
+    @Test fun update() {
+        val news = Updates.News("1.0.30", "", 31_900_000, "", listOf("Reads two more sites", "Torrents with many files open faster"))
+        Updates.setForTests(Updates.State.Ready(news))
+        // The window as UpdateDialog shows it: a real one would be a picture of its own.
+        show("update", listOf(4)) {
+            HomeScreen({}, {}, {})
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f)), Alignment.Center) {
+                Surface(Modifier.padding(horizontal = 40.dp), RoundedCornerShape(28.dp), MaterialTheme.colorScheme.surfaceContainerHigh, tonalElevation = 0.dp) {
+                    Column(Modifier.padding(24.dp)) {
+                        Icon(Icons.Rounded.SystemUpdateAlt, null, Modifier.align(Alignment.CenterHorizontally), MaterialTheme.colorScheme.secondary)
+                        Text("Update to Surge ${news.version}?", Modifier.align(Alignment.CenterHorizontally).padding(vertical = 16.dp), style = MaterialTheme.typography.headlineSmall)
+                        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant, LocalTextStyle provides MaterialTheme.typography.bodyMedium) { UpdateDialogContent(news, true) }
+                        Row(Modifier.fillMaxWidth().padding(top = 24.dp), Arrangement.End) { TextButton({}) { Text("Later") }; TextButton({}) { Text("Update") } }
+                    }
+                }
+            }
+        }
     }
     @Test fun updates() {
         Updates.setForTests(Updates.State.Ready(Updates.News("1.0.30", "", 31_900_000, "", listOf("What is new in this version stands here, before you install it."))))

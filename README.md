@@ -16,7 +16,7 @@ Windows 10 and 11 (64-bit) · Android 10 and newer
 [Windows](#surge-for-windows) · [Android](#surge-for-android) · [All versions](https://github.com/dilshan21jan2k/Surge/releases) · [What's new](CHANGELOG.md)
 
 <!-- The pictures are put together by tools/page_pictures.py -->
-<img src="docs/pictures/top.png" width="100%" alt="Surge for Windows, with the list of downloads and the details of one of them, and beside it Surge for Android">
+<img src="docs/pictures/top.png" width="100%" alt="Surge for Windows, with the list of downloads and the details of one of them, and beside it the same two pages of Surge for Android">
 
 </div>
 
@@ -49,7 +49,7 @@ Windows 10 and 11 (64-bit) · Android 10 and newer
 <p>
 <picture>
   <source media="(max-width: 700px)" srcset="docs/pictures/windows-all-phone.png">
-  <img src="docs/pictures/windows-all.png" width="100%" alt="Surge for Windows: the list of downloads, the settings for its colors, the dark look, and a new version that is ready">
+  <img src="docs/pictures/windows-all.png" width="100%" alt="Surge for Windows: the list of downloads, the details of one of them, choosing the quality of a video, the pieces of a torrent, a song with its cover in dark, and a new version that is ready">
 </picture>
 </p>
 
@@ -81,7 +81,7 @@ Get-FileHash .\SurgeSetup.exe
 <p>
 <picture>
   <source media="(max-width: 700px)" srcset="docs/pictures/android-all-phone.png">
-  <img src="docs/pictures/android-all.png" width="100%" alt="Surge for Android: the list of downloads, a download with its speed, the choice of a video's quality, and a new version that is ready">
+  <img src="docs/pictures/android-all.png" width="100%" alt="Surge for Android: the list of downloads, the details of one of them, choosing the quality of a video, the pieces of a torrent, a song with its cover in dark, and a new version that is ready">
 </picture>
 </p>
 

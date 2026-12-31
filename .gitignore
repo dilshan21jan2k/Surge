@@ -1,0 +1,17 @@
+# Results and caches
+build/
+build2/
+.gradle/
+.kotlin/
+.idea/
+__pycache__/
+local.properties
+/release/
+
+# Never here: the keys that sign the Android app
+*.jks
+*.keystore
+keystore.properties
+signing.properties
+*.p12
+*.pem

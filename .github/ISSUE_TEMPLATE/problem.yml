@@ -1,0 +1,34 @@
+name: Report a problem
+description: Something doesn't work, or Surge closed by itself
+labels: [problem]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for helping! Everybody can read this, so please leave out private links, passwords and anything else you don't want to share.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: The message Surge showed, or its report. Surge fills this in if you report a problem from inside the app.
+      render: text
+  - type: input
+    id: system
+    attributes:
+      label: Version
+      description: You find it under Settings → About.
+      placeholder: Surge 1.0.6 on Windows 11, or Surge 1.0.27 on Android 16 (Pixel 9)
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else?
+      description: A screenshot often helps. You can drag it in here.

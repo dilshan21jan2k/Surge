@@ -1,0 +1,14 @@
+* text=auto
+*.sh text eol=lf
+*.py text eol=lf
+*.patch -text
+*.bat text eol=crlf
+*.dll binary
+*.so binary
+*.ttf binary
+*.bmp binary
+*.ico binary
+*.pb binary
+windows/src/test/resources/** -text
+windows/src/main/resources/youtube/** -text
+windows/tools/classes.txt -text

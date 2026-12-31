@@ -1,0 +1,21 @@
+name: Suggest an idea
+description: Something Surge should do, or do better
+labels: [idea]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What would you like?
+      description: Tell what you want to do, and what is missing for it today.
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: For which Surge?
+      options: [Both, Windows, Android]
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else?
+      description: A picture, or another program that does it well.

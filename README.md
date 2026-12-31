@@ -9,9 +9,9 @@ Files, torrents, videos and music in one list. No ads, no accounts, no tracking.
 
 <a href="https://github.com/dilshan21jan2k/Surge/releases/latest/download/SurgeSetup.exe"><img src="docs/pictures/get-windows.png" height="56" alt="Download for Windows"></a>
 &nbsp;
-<img src="docs/pictures/android-soon.png" height="56" alt="Android: coming soon">
+<a href="https://github.com/dilshan21jan2k/Surge/releases/latest/download/Surge.apk"><img src="docs/pictures/get-android.png" height="56" alt="Download for Android"></a>
 
-Windows 10 and 11 (64-bit) · [All versions](https://github.com/dilshan21jan2k/Surge/releases) · [What's new](CHANGELOG.md)
+Windows 10 and 11 (64-bit) · Android 10 and newer · [All versions](https://github.com/dilshan21jan2k/Surge/releases) · [What's new](CHANGELOG.md)
 
 <img src="docs/pictures/windows.png" alt="Surge for Windows: the list of downloads, and one of them with its details">
 
@@ -68,7 +68,10 @@ Windows 10 and 11 (64-bit) · [All versions](https://github.com/dilshan21jan2k/S
 
 ### Android
 
-Surge for Android 10 and newer is on its way to this page.
+1. On your phone, download **[Surge.apk](https://github.com/dilshan21jan2k/Surge/releases/latest/download/Surge.apk)** and open it. It runs on Android 10 and newer.
+2. Android asks whether your browser may install apps, because Surge doesn't come from a store. Allow it, go back, and choose **Install**. Play Protect may add that it doesn't know the app.
+
+Later versions come from inside Surge: it tells you when one is ready.
 
 ### Is it the real file?
 
@@ -76,6 +79,12 @@ Every release lists the SHA-256 of its files. On Windows, compare it with:
 
 ```powershell
 Get-FileHash .\SurgeSetup.exe
+```
+
+`Surge.apk` is always signed with the same key, and Android refuses an update that isn't. The SHA-256 of its certificate:
+
+```
+d2393b40757c60205cc2752e71dee94a2935710cb9497815705119db1eb6d452
 ```
 
 ## Found a problem? Have an idea?

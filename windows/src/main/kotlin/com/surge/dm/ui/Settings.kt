@@ -2,10 +2,13 @@ package com.surge.dm.ui
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -30,18 +33,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.asComposeImageBitmap
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -84,23 +93,25 @@ import kotlin.math.roundToInt
 
 enum class Page(val title: String, val icon: ImageVector, val about: String, val group: String) {
     LOOK("Appearance", Icons.Rounded.Palette, "Theme, colors and font", "Interface"),
-    WINDOWS("Windows", Icons.Rounded.DesktopWindows, "Links, startup and updates", "Interface"),
+    WINDOWS("Windows", Icons.Rounded.DesktopWindows, "Links and startup", "Interface"),
     DOWNLOADS("Downloads", Icons.Rounded.Download, "Connections, queue and retries", "Downloading"),
     NETWORK("Network", Icons.Rounded.Wifi, "Speed limit and hotspots", "Downloading"),
     SCHEDULE("Scheduling", Icons.Rounded.Schedule, "Start, stop and shut down", "Automation"),
     STORAGE("Storage", Icons.Rounded.SdCard, "Download location and space", "Storage & files"),
     TORRENTS("Torrents", Icons.Rounded.Hub, "Peers, order and seeding", "Storage & files"),
-    ABOUT("About", Icons.Rounded.Info, "Version and licenses", "About"),
+    UPDATES("Updates", Icons.Rounded.SystemUpdateAlt, "New versions of Surge", "About"),
+    ABOUT("About", Icons.Rounded.Info, "Version, reports and licenses", "About"),
 }
 
 private val FIND = listOf(
     "Theme" to Page.LOOK, "Dark mode" to Page.LOOK, "Theme color" to Page.LOOK, "Wallpaper colors" to Page.LOOK, "Grey themes" to Page.LOOK, "Windows accent color" to Page.LOOK, "Pure black" to Page.LOOK, "Font" to Page.LOOK,
-    "Magnet links" to Page.WINDOWS, ".torrent files" to Page.WINDOWS, "Copied links" to Page.WINDOWS, "Start with Windows" to Page.WINDOWS, "Updates" to Page.WINDOWS, "What's new" to Page.WINDOWS,
+    "Magnet links" to Page.WINDOWS, ".torrent files" to Page.WINDOWS, "Copied links" to Page.WINDOWS, "Start with Windows" to Page.WINDOWS,
     "Connections per download" to Page.DOWNLOADS, "Downloads at the same time" to Page.DOWNLOADS, "Smart splitting" to Page.DOWNLOADS, "Keep the computer awake" to Page.DOWNLOADS,
     "Retry automatically" to Page.DOWNLOADS, "Continue after a restart" to Page.DOWNLOADS, "Retry attempts" to Page.DOWNLOADS, "Notifications" to Page.DOWNLOADS, "Media sites" to Page.DOWNLOADS, "Site support" to Page.DOWNLOADS,
     "Speed limit" to Page.NETWORK, "Metered networks" to Page.NETWORK, "Start downloads at" to Page.SCHEDULE, "Stop and shut down at" to Page.SCHEDULE, "When downloads finish" to Page.SCHEDULE, "Turn off the computer" to Page.SCHEDULE,
     "Download location" to Page.STORAGE, "Free space" to Page.STORAGE, "Clear finished" to Page.STORAGE, "Peer connections" to Page.TORRENTS, "Sequential download" to Page.TORRENTS, "Seeding" to Page.TORRENTS,
-    "Version" to Page.ABOUT, "Privacy" to Page.ABOUT, "Licenses" to Page.ABOUT,
+    "Check for updates" to Page.UPDATES, "Download updates automatically" to Page.UPDATES, "What's new" to Page.UPDATES,
+    "Version" to Page.ABOUT, "Privacy" to Page.ABOUT, "Licenses" to Page.ABOUT, "Report a problem" to Page.ABOUT, "Suggest an idea" to Page.ABOUT,
 )
 
 /** The settings lie over the window, the list on the left and one page of it on the right. */
@@ -139,55 +150,58 @@ private fun Modifier.settingsSize() = layout { m, c ->
 private class Room { var px by mutableIntStateOf(0) }
 private fun Modifier.tell(room: Room) = layout { m, c -> room.px = c.maxHeight; val p = m.measure(c); layout(p.width, p.height) { p.place(0, 0) } }
 
-/** A line of [Filling] that grows, with the space below it that doesn't. */
-private class Grows(val below: Dp)
+/** How high a line of the list is. */
+private val LINE = 68.dp
 
-/** The lines marked with [Grows] share the height that the headings leave, so that the list ends where the page beside it does. */
-@Composable
-private fun Filling(room: Room, modifier: Modifier = Modifier, content: @Composable () -> Unit) = Layout(content, modifier) { parts, c ->
-    val lines = parts.map { it.layoutId as? Grows }
-    val set = parts.mapIndexed { i, m -> if (lines[i] == null) m.measure(c.copy(minHeight = 0)) else null }
-    val between = lines.sumOf { it?.below?.roundToPx() ?: 0 }
-    val n = lines.count { it != null }.coerceAtLeast(1)
-    val free = room.px - set.sumOf { it?.height ?: 0 } - between
-    var k = 0
-    val all = parts.mapIndexed { i, m ->
-        set[i] ?: maxOf(free * (k + 1) / n - free * k / n, 57.dp.roundToPx()).let { h -> k++; m.measure(Constraints(c.maxWidth, c.maxWidth, h + lines[i]!!.below.roundToPx(), h + lines[i]!!.below.roundToPx())) }
+/** What scrolls under an edge fades out there. */
+private fun Modifier.soft(scroll: ScrollState) = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+    drawContent()
+    val h = 20.dp.toPx()
+    fun edge(top: Boolean, more: Int) {
+        val gone = Color.Black.copy(alpha = 1f - (more / h).coerceIn(0f, 1f)); val y = if (top) 0f else size.height - h
+        if (more > 0) drawRect(Brush.verticalGradient(if (top) listOf(gone, Color.Black) else listOf(Color.Black, gone), y, y + h), Offset(0f, y), Size(size.width, h), blendMode = BlendMode.DstIn)
     }
-    layout(c.maxWidth, all.sumOf { it.height }) { var y = 0; all.forEach { it.place(0, y); y += it.height } }
+    edge(true, scroll.value); edge(false, scroll.maxValue - scroll.value)
 }
 
 @Composable
-private fun SettingsList(mark: Boolean) {
-  val room = remember { Room() }
-  Column(Modifier.fillMaxHeight().padding(bottom = RIM).tell(room).verticalScroll(rememberScrollState())) {
+private fun SettingsList(mark: Boolean) = Box(Modifier.fillMaxHeight().padding(bottom = RIM)) {
+    val scroll = rememberScrollState()
     val open = { p: Page -> Ui.page = p; Ui.inPage = true }
-    val q = Ui.find.trim()
-    if (q.isNotEmpty()) {
-        val found = FIND.filter { it.first.contains(q, true) || it.second.title.contains(q, true) }
-        Heading(if (found.isEmpty()) "No results" else "Results", Modifier.padding(top = 0.dp))
-        Group { found.forEach { (name, p) -> card { i, n -> Entry(p.icon, name, p.title, i, n, false, onClick = { open(p) }) } } }
-    } else Filling(room) {
-        Page.entries.groupBy { it.group }.forEach { (group, pages) ->
-            /* A heading that says what the only line below it says is no help. */
-            if (pages.size == 1 && pages[0].title == group) Spacer(Modifier.height(12.dp))
-            else Txt(group, 15, 600, line = 22, modifier = Modifier.padding(start = 8.dp, top = 10.dp, bottom = 6.dp))
-            pages.forEachIndexed { i, p -> Entry(p.icon, p.title, p.about, i, pages.size, mark && p == Ui.page, Modifier.layoutId(Grows(if (i < pages.size - 1) 3.dp else 0.dp))) { open(p) } }
+    val update by Updates.state.collectAsState()
+    val news = when (val s = update) { is Updates.State.Ready -> "Surge ${s.news.version} is ready to install"; is Updates.State.Found -> "Surge ${s.news.version} is available"; else -> null }
+    // The page that is open can be seen in the list when the settings open.
+    val here = remember { BringIntoViewRequester() }
+    val density = LocalDensity.current
+    LaunchedEffect(Unit) {
+        if (!mark) return@LaunchedEffect
+        withFrameNanos { } // laid out by then
+        with(density) { here.bringIntoView(Rect(0f, -30.dp.toPx(), 1f, (LINE + 30.dp).toPx())) }
+    }
+    Column(Modifier.fillMaxSize().soft(scroll).verticalScroll(scroll)) {
+        val q = Ui.find.trim()
+        if (q.isNotEmpty()) {
+            val found = FIND.filter { it.first.contains(q, true) || it.second.title.contains(q, true) }
+            Heading(if (found.isEmpty()) "No results" else "Results", Modifier.padding(top = 0.dp))
+            Group { found.forEach { (name, p) -> card { i, n -> Entry(p.icon, name, p.title, i, n, false, onClick = { open(p) }) } } }
+        } else Page.entries.groupBy { it.group }.forEach { (group, pages) ->
+            Txt(group, 15, 600, line = 22, modifier = Modifier.padding(start = 8.dp, top = 12.dp, bottom = 6.dp))
+            pages.forEachIndexed { i, p -> Entry(p.icon, p.title, news.takeIf { p == Page.UPDATES } ?: p.about, i, pages.size, mark && p == Ui.page, if (p == Ui.page) Modifier.bringIntoViewRequester(here) else Modifier) { open(p) } }
         }
     }
-  }
+    Bar(scroll, Modifier.align(Alignment.CenterEnd).offset(x = 11.dp).fillMaxHeight().padding(vertical = 8.dp))
 }
 
 @Composable
 private fun Entry(icon: ImageVector, title: String, text: String, index: Int, count: Int, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val back by animateColorAsState(if (on) scheme.secondaryContainer else scheme.surfaceContainer, label = "entry")
     val soft = if (on) scheme.onSecondaryContainer else scheme.onSurfaceVariant
-    GroupCard(index, count, modifier, color = back, onClick = onClick) { Line(icon, title, text, soft, if (on) scheme.onSecondaryContainer else LocalContentColor.current, tight = true, modifier = if (modifier === Modifier) Modifier else Modifier.weight(1f)) }
+    GroupCard(index, count, modifier, color = back, onClick = onClick) { Line(icon, title, text, soft, if (on) scheme.onSecondaryContainer else LocalContentColor.current, tight = true) }
 }
 
 @Composable
 private fun Line(icon: ImageVector, title: String, text: String?, soft: Color = scheme.onSurfaceVariant, front: Color = LocalContentColor.current, tight: Boolean = false, modifier: Modifier = Modifier, trailing: (@Composable () -> Unit)? = null) = Row(
-    modifier.fillMaxWidth().heightIn(min = if (tight) 57.dp else 64.dp).padding(horizontal = 18.dp, vertical = if (tight) 8.dp else 14.dp), Arrangement.spacedBy(18.dp), Alignment.CenterVertically,
+    modifier.fillMaxWidth().heightIn(min = if (tight) LINE else 64.dp).padding(horizontal = 18.dp, vertical = if (tight) 8.dp else 14.dp), Arrangement.spacedBy(18.dp), Alignment.CenterVertically,
 ) {
     Ic(icon, 24, soft)
     Column(Modifier.weight(1f)) { Txt(title, 16, color = front, line = 22); if (text != null) Txt(text, 14, color = soft, line = 19) }
@@ -196,7 +210,7 @@ private fun Line(icon: ImageVector, title: String, text: String?, soft: Color = 
 
 @Composable
 private fun SettingsPage(page: Page, modifier: Modifier, back: Boolean) = Column(modifier.fillMaxHeight()) {
-    val scroll = remember(page) { androidx.compose.foundation.ScrollState(0) }
+    val scroll = remember(page) { ScrollState(0) }
     Row(Modifier.padding(top = RIM, bottom = 12.dp).height(48.dp), verticalAlignment = Alignment.CenterVertically) {
         if (back) IconBtn(Icons.AutoMirrored.Rounded.ArrowBack, "All settings") { Ui.inPage = false }
         Txt(page.title, 28, 700, line = 36, max = 1, modifier = Modifier.weight(1f).padding(horizontal = if (back) 8.dp else 18.dp))
@@ -216,6 +230,7 @@ private fun SettingsPage(page: Page, modifier: Modifier, back: Boolean) = Column
                         Page.SCHEDULE -> Schedule()
                         Page.STORAGE -> StoragePage()
                         Page.TORRENTS -> Torrents()
+                        Page.UPDATES -> UpdatesPage()
                         Page.ABOUT -> Unit
                     }
                 }
@@ -334,11 +349,21 @@ private fun Windows() {
     Group {
         switch(Prefs.startWithWindows, Icons.Rounded.RocketLaunch, "Start with Windows", "Surge opens minimized in the taskbar when you sign in, and goes on with your downloads.") { Links.apply() }
     }
-    Heading("Updates")
+}
+
+@Composable
+private fun UpdatesPage() {
+    val state by Updates.state.collectAsState()
+    Heading("New versions")
     Group {
-        card { i, n -> GroupCard(i, n) { Version() } }
-        switch(Prefs.autoUpdate, Icons.Rounded.CloudDownload, "Download updates by itself", "New versions are fetched in the background, not on metered networks. You choose when to install them.") { if (it && !NetworkMonitor.metered.value) Updates.load() }
+        card { i, n -> GroupCard(i, n) { Version(state) } }
+        switch(Prefs.autoUpdate, Icons.Rounded.CloudDownload, "Download updates automatically", "In the background, but not on metered networks. You choose when to install them.") { if (it && !NetworkMonitor.metered.value) Updates.load() }
     }
+    val news = when (val s = state) { is Updates.State.Found -> s.news; is Updates.State.Loading -> s.news; is Updates.State.Ready -> s.news; is Updates.State.Installing -> s.news; else -> null }
+    val notes = news?.notes ?: remember(state) { Updates.notesOfThis() }
+    if (notes.isEmpty()) return
+    Heading(if (news != null) "New in Surge ${news.version}" else "New in this version")
+    GroupCard(0, 1) { Column(Modifier.padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 16.dp)) { Notes(notes) } }
 }
 
 @Composable
@@ -364,11 +389,9 @@ private fun DownloadsPage() {
 
 /** Which version of Surge this is, and whether there is a newer one. */
 @Composable
-private fun Version() {
+private fun Version(s: Updates.State) {
     val scope = rememberCoroutineScope()
-    val state by Updates.state.collectAsState()
     var result by remember { mutableStateOf<String?>(null) }
-    val s = state
     val here = "Surge ${CrashLog.version()}"
     val text = when (s) {
         Updates.State.None -> result ?: "You get new versions from Surge's page on GitHub."
@@ -378,24 +401,17 @@ private fun Version() {
         is Updates.State.Ready -> "Surge ${s.news.version} is ready to install."
         is Updates.State.Installing -> "Installing Surge ${s.news.version}…"
     }
-    val news = (s as? Updates.State.Found)?.news ?: (s as? Updates.State.Ready)?.news
-    val notes = news?.notes ?: remember { Updates.notesOfThis() }
-    Column {
-        Line(Icons.Rounded.SystemUpdateAlt, here, text) {
-            Box(Modifier.widthIn(min = 88.dp), Alignment.Center) {
-                when (s) {
-                    Updates.State.Looking, is Updates.State.Loading, is Updates.State.Installing -> LoadingIndicator(Modifier.size(40.dp))
-                    is Updates.State.Found -> Btn("Download", look = Look.TONAL, height = 40.dp) { Updates.load() }
-                    is Updates.State.Ready -> Btn("Update", height = 40.dp) { Ui.over = Over.Update }
-                    Updates.State.None -> Btn("Check", look = Look.TONAL, height = 40.dp) {
-                        scope.launch { result = try { if (Updates.look()) null else "This is the newest version." } catch (e: CancellationException) { throw e } catch (e: Exception) { "Couldn't check. Try again later." } }
-                    }
+    Line(Icons.Rounded.SystemUpdateAlt, here, text) {
+        Box(Modifier.widthIn(min = 88.dp), Alignment.Center) {
+            when (s) {
+                Updates.State.Looking, is Updates.State.Loading, is Updates.State.Installing -> LoadingIndicator(Modifier.size(40.dp))
+                is Updates.State.Found -> Btn("Download", look = Look.TONAL, height = 40.dp) { Updates.load() }
+                is Updates.State.Ready -> Btn("Update", height = 40.dp) { Ui.over = Over.Update }
+                Updates.State.None -> Btn("Check", look = Look.TONAL, height = 40.dp) {
+                    // An answer that is there at once would only flicker.
+                    scope.launch { result = try { if (Updates.look(1_200)) null else "This is the newest version." } catch (e: CancellationException) { throw e } catch (e: Exception) { "Couldn't check. Try again later." } }
                 }
             }
-        }
-        if (notes.isNotEmpty()) Column(Modifier.padding(start = 60.dp, end = 18.dp, bottom = 16.dp)) {
-            Txt(if (news != null) "What's new in ${news.version}" else "What's new", 14, 600, line = 20)
-            CompositionLocalProvider(LocalContentColor provides scheme.onSurfaceVariant) { Notes(notes) }
         }
     }
 }

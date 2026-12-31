@@ -16,6 +16,9 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
@@ -108,14 +111,20 @@ object Updates {
 
     private fun due() = NetworkMonitor.online.value && state.value.let { it is State.None || it is State.Found || it is State.Ready } && System.currentTimeMillis() - lookedAt !in 0 until DAY
 
-    /** Asks GitHub. Returns whether there is something newer; throws if that couldn't be found out. */
-    suspend fun look(): Boolean {
+    private val looking = Mutex()
+
+    /** Asks GitHub. Returns whether there is something newer; throws if that couldn't be found out. [atLeastMs]: how long it is seen to look, when somebody watches. */
+    suspend fun look(atLeastMs: Long = 0): Boolean = looking.withLock {
         val before = state.value
         if (before is State.Loading || before is State.Installing) return true
         if (before !is State.Ready) _state.value = State.Looking
+        val began = System.nanoTime()
         try {
-            val text = Http.fetchText(RequestSpec(from), 15_000).first
-            val news = read(text)
+            // Never on the thread that asks: that is the one that draws the window.
+            val answer = runCatching { read(runInterruptible(Dispatchers.IO) { Http.fetchText(RequestSpec(from), 15_000).first }) }
+            answer.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+            delay(atLeastMs - (System.nanoTime() - began) / 1_000_000)
+            val news = answer.getOrThrow()
             prefs().edit().putLong("looked", System.currentTimeMillis()).apply()
             if (news != null) keep(news)
             if (news == null || !newer(news.version, current())) { _state.value = State.None; return false }

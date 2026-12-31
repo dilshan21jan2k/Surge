@@ -196,7 +196,7 @@ class ThumbsTest {
         site.file("/tagged.mp3", tagged.readBytes(), "audio/mpeg")
         val id = DownloadEngine.addHttp(RequestSpec(site.base + "/tagged.mp3"), "tagged.mp3", dir.path + "/out", 2, "audio/mpeg", picture = site.base + "/p/harbour.jpg")
         assertTrue(waitUntil { DownloadStore.get(id)!!.status == Status.COMPLETED }); assertTrue(waitUntil { Thumbs.ready(id)?.let { it.width == it.height } == true })
-        assertEquals(900, big(DownloadStore.get(id)!!)!!.width)
+        assertTrue(waitUntil { big(DownloadStore.get(id)!!)?.width == 900 })
     }
 
     /** Files on the phone that have a picture of themselves inside. */

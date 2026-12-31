@@ -4,14 +4,12 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Download
@@ -41,15 +39,9 @@ import com.surge.dm.ui.components.*
 import kotlin.math.roundToInt
 
 /** A picture that is held, and shown large as long as it is. [from] is where it lies in the window. */
-class Peek(val id: Long, val from: Rect, private val start: Offset) {
-    /** Where the mouse is now. */
-    var at by mutableStateOf(start)
+class Peek(val id: Long, val from: Rect) {
     /** Let go: it goes back to where it came from. */
     var over by mutableStateOf(false)
-    /** Where "Save picture" is. */
-    var save by mutableStateOf(Rect.Zero)
-    /** The mouse was moved there. It isn't enough if the picture was held at that place. */
-    fun onSave(far: Float) = save.contains(at) && (at - start).getDistance() > far
 }
 
 /** How long a picture is held before it comes up, in ms. */
@@ -81,23 +73,20 @@ private fun Modifier.holding(item: DownloadItem): Modifier {
             }
             val me = place[0]?.takeIf { it.isAttached }
             if (other != null || me == null) return@awaitEachGesture
-            val peek = Peek(now.id, Rect(me.localToWindow(Offset.Zero), me.size.toSize()), me.localToWindow(down.position))
+            val peek = Peek(now.id, Rect(me.localToWindow(Offset.Zero), me.size.toSize()))
             Ui.peek = peek
             try {
                 while (true) {
                     val c = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                    if (me.isAttached) peek.at = me.localToWindow(c.position)
                     c.consume()
-                    if (!c.pressed) { if (peek.onSave(FAR.toPx())) savePicture(now); break }
+                    if (!c.pressed) break
                 }
             } finally { peek.over = true }
         }
     }
 }
 
-private val FAR = 24.dp
-
-/** The held picture, large, in front of the whole window. */
+/** The held picture, large, in the middle and in front of the whole window. */
 @Composable
 fun Peeking() {
     val peek = Ui.peek ?: return
@@ -116,19 +105,14 @@ private fun Large(peek: Peek) {
         if (!peek.over) far.animateTo(1f, spring(0.8f, 420f))
         else { far.animateTo(0f, tween(170)); if (Ui.peek === peek) Ui.peek = null }
     }
-    Layout({
-        Shown(picture, Modifier.fillMaxSize())
-        if (Thumbs.canSave(item)) SaveThere(peek)
-    }, Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = 0.62f * far.value.coerceIn(0f, 1f)) }) { m, c ->
+    Layout({ Shown(picture, Modifier.fillMaxSize()) }, Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = 0.62f * far.value.coerceIn(0f, 1f)) }) { m, c ->
         val edge = 28.dp.roundToPx()
-        val save = m.getOrNull(1)?.measure(Constraints())
-        val under = save?.let { it.height + 16.dp.roundToPx() } ?: 0
-        val roomW = (c.maxWidth - 2 * edge).coerceAtLeast(1); val roomH = (c.maxHeight - 2 * edge - under).coerceAtLeast(1)
+        val roomW = (c.maxWidth - 2 * edge).coerceAtLeast(1); val roomH = (c.maxHeight - 2 * edge).coerceAtLeast(1)
         // Small ones don't grow until they are only blur.
         val k = minOf(roomW.toFloat() / picture.width, roomH.toFloat() / picture.height, maxOf(2f * density, 1.15f * peek.from.width / picture.width))
         val w = (picture.width * k).roundToInt().coerceIn(1, roomW); val h = (picture.height * k).roundToInt().coerceIn(1, roomH)
         val large = m[0].measure(Constraints.fixed(w, h))
-        val x = (c.maxWidth - w) / 2; val y = edge + (roomH - h) / 2
+        val x = (c.maxWidth - w) / 2; val y = (c.maxHeight - h) / 2
         layout(c.maxWidth, c.maxHeight) {
             large.placeWithLayer(x, y) {
                 val p = far.value
@@ -137,21 +121,6 @@ private fun Large(peek: Peek) {
                 translationX = lerp(peek.from.left - x, 0f, p); translationY = lerp(peek.from.top - y, 0f, p)
                 shape = RoundedCornerShape(26.dp.toPx() / scaleX.coerceAtLeast(0.05f)); clip = true
             }
-            save?.placeWithLayer((c.maxWidth - save.width) / 2, y + h + 16.dp.roundToPx()) { alpha = ((far.value - 0.5f) * 2).coerceIn(0f, 1f) }
         }
     }
-}
-
-/** The mouse is still held: moving it here and letting go saves the picture. */
-@Composable
-private fun SaveThere(peek: Peek) {
-    val far = with(androidx.compose.ui.platform.LocalDensity.current) { FAR.toPx() }
-    val on by remember(peek, far) { derivedStateOf { peek.onSave(far) } }
-    val grow by animateFloatAsState(if (on) 1.06f else 1f, spring(0.6f, 900f), label = "grow")
-    val back = if (on) scheme.primary else scheme.surfaceContainerHigh; val front = if (on) scheme.onPrimary else scheme.onSurface
-    Row(
-        Modifier.onGloballyPositioned { peek.save = Rect(it.localToWindow(Offset.Zero), it.size.toSize()).inflate(10f) }
-            .graphicsLayer { scaleX = grow; scaleY = grow }.background(back, CircleShape).height(48.dp).padding(start = 18.dp, end = 24.dp),
-        Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
-    ) { Ic(Icons.Rounded.Download, 22, front); Txt("Save picture", 15, 600, front, max = 1) }
 }

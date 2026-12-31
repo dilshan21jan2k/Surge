@@ -150,7 +150,7 @@ class WindowTest {
         java.io.File(App.ctx.filesDir, "thumbs/50").delete()
     }
 
-    /** A picture in the details that is held is shown large over the window, until it's let go. Its button, and "Save picture" there, save it. */
+    /** A picture in the details that is held is shown large over the window, until it's let go. The button at its corner saves it. */
     @Test fun holdingAPictureShowsItLarge() {
         val dir = java.nio.file.Files.createTempDirectory("surge-peek").toFile()
         val film = DownloadStore.get(10)!!.copy(id = 60, dir = dir.path, fileName = "Pier.mp4")
@@ -170,14 +170,22 @@ class WindowTest {
         Thread.sleep(300); frames(5); assertTrue(Ui.peek != null)
         mouse(PointerEventType.Release, 980f, 260f); frames(60)
         assertEquals("gone when let go", null, Ui.peek); assertFalse(red(300, 300)); assertEquals(60L, Ui.details); assertTrue("nothing saved", saved().isEmpty())
-        // Let go on "Save picture".
-        mouse(PointerEventType.Press, 980f, 260f, true); until("again") { Ui.peek != null }; frames(60)
-        val at = Ui.peek!!.save.center
-        mouse(PointerEventType.Move, 800f, 500f, true); frames(3); mouse(PointerEventType.Move, at.x, at.y, true); frames(20)
-        mouse(PointerEventType.Release, at.x, at.y); frames(60); assertEquals(null, Ui.peek)
-        until("saved") { saved().isNotEmpty() && com.surge.dm.engine.Notifier.message.value != null }; assertEquals("Pier.png", saved().single().name); assertTrue(saved().single().readBytes().contentEquals(png))
+        // It lies in the very middle of the window, alone.
+        fun middle(w: Int, h: Int) {
+            scene.constraints = Constraints.fixed(w, h); frames(30); val x0 = w - 260; mouse(PointerEventType.Move, x0.toFloat(), 260f); assertTrue(red(x0, 260))
+            mouse(PointerEventType.Press, x0.toFloat(), 260f, true); until("again") { Ui.peek != null }; frames(80)
+            val (across, down) = picture { b -> fun r(x: Int, y: Int) = b.getColor(x, y).let { c -> (c shr 16 and 255) > 150 && (c shr 8 and 255) < 90 }
+                (0 until w).filter { r(it, h / 2) } to (0 until h).filter { r(w / 2, it) } }
+            assertEquals("as far from the left as from the right at $w", across.first().toFloat(), (w - 1 - across.last()).toFloat(), 1f)
+            assertEquals("as far from the top as from the bottom at $w", down.first().toFloat(), (h - 1 - down.last()).toFloat(), 1f)
+            // Nothing is around it: below it, all is as dark as beside it.
+            picture { b -> val y = down.last() + (h - down.last()) / 2; for (x in w / 2 - 90..w / 2 + 90 step 3) assertTrue("nothing below it", b.getColor(x, y).let { (it shr 8 and 255) < 130 }) }
+            // Wherever it's let go, nothing is saved.
+            mouse(PointerEventType.Move, w / 2f, down.last() + 24f, true); frames(10); mouse(PointerEventType.Release, w / 2f, down.last() + 24f); frames(60); assertEquals(null, Ui.peek)
+            repeat(10) { frames(1); Thread.sleep(20) }; assertTrue(saved().isEmpty())
+        }
+        middle(1000, 700); middle(1240, 792)
         // The button at its corner.
-        saved().single().delete(); val a = Ui.peek; assertEquals(null, a)
         mouse(PointerEventType.Move, 980f, 260f); frames(30)
         val pic = IntArray(2).also { p -> p[0] = (980..1239).last { red(it, 260) }; p[1] = (260..700).last { red(1000, it) } }
         assertFalse("the button is there", red(pic[0] - 30, pic[1] - 30))
@@ -186,6 +194,49 @@ class WindowTest {
         mouse(PointerEventType.Press, 980f, 260f, true); until("once more") { Ui.peek != null }; frames(30)
         DownloadStore.remove(60); until("gone") { Ui.peek == null }; mouse(PointerEventType.Release, 980f, 260f); frames(5)
         listOf("60", "60.big").forEach { kept.resolve(it).delete() }; dir.deleteRecursively()
+    }
+
+    /** The list of the settings scrolls, its lines keep their height, and the page that is open is in sight when the settings open. */
+    @Test fun settingsListScrolls() {
+        Ui.openSettings(); Ui.page = Page.LOOK; frames(60)
+        // The marked line has a colour that no other has. Beside its text, and not at its round corners.
+        fun chosen(): IntRange? = picture { b -> (104..738).filter { y -> b.getColor(382, y).let { c -> (c and 255) - (c shr 16 and 255) > 10 } }.let { if (it.size < 30) null else it.first()..it.last() } }
+        val first = chosen()!!; assertEquals("its line is 68 high", 67f, (first.last - first.first).toFloat(), 2f)
+        repeat(12) { scene.sendPointerEvent(PointerEventType.Scroll, Offset(270f, 500f), scrollDelta = Offset(0f, 3f), timeMillis = t / 1_000_000); frames(8) }
+        click(270f, 700f); frames(30); assertEquals("the last line", Page.ABOUT, Ui.page); val last = chosen()!!
+        assertEquals("as high as the first", 67f, (last.last - last.first).toFloat(), 2f); assertEquals("it ends where the page does", 736f, last.last.toFloat(), 3f)
+        click(270f, 640f); frames(30); assertEquals("the one above it", Page.UPDATES, Ui.page)
+        // Closed and opened again: there it is.
+        for (p in listOf(Page.UPDATES, Page.ABOUT, Page.LOOK)) { Ui.closeSettings(); frames(60); Ui.openSettings(); Ui.page = p; frames(80); assertTrue("$p is in sight", chosen()!!.let { it.last - it.first > 64 }) }
+    }
+
+    /** While Surge asks GitHub for a newer version the window lives on, and the sign that it is busy moves. */
+    @Test fun checkingForUpdatesMoves() {
+        val calls = AtomicInteger(); val wait = AtomicInteger()
+        val slow = java.net.ServerSocket(0, 5, java.net.InetAddress.getLoopbackAddress())
+        kotlin.concurrent.thread(isDaemon = true) { runCatching { while (true) slow.accept().let { c -> calls.incrementAndGet(); kotlin.concurrent.thread(isDaemon = true) { runCatching {
+            Thread.sleep(wait.toLong()); c.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}".toByteArray()); c.close() } } } } }
+        val updates = com.surge.dm.engine.Updates
+        updates.resetForTests(); updates.init(App.ctx); updates.from = "http://127.0.0.1:${slow.localPort}/updates.json"
+        /** Presses Check, and tells how long Surge was seen to look, the longest time the window stood still, and how many pictures it showed. */
+        fun check(): Triple<Long, Long, Int> {
+            var longest = 0L; val seen = HashSet<Int>(); val before = calls.get(); val began = System.nanoTime()
+            click(1026f, 204f)
+            while (System.nanoTime() - began < 8_000_000_000L) {
+                val a = System.nanoTime(); val look = updates.state.value is com.surge.dm.engine.Updates.State.Looking
+                if (!look && calls.get() > before) break
+                picture { b -> var h = 7; for (x in 1006..1046 step 2) for (y in 184..224 step 2) h = h * 31 + b.getColor(x, y); if (look) seen += h }
+                longest = maxOf(longest, System.nanoTime() - a); Thread.sleep(6)
+            }
+            assertEquals("asked once", before + 1, calls.get())
+            return Triple((System.nanoTime() - began) / 1_000_000, longest / 1_000_000, seen.size)
+        }
+        try {
+            Ui.openSettings(); Ui.page = Page.UPDATES; frames(60)
+            wait.set(2500); check().let { (took, still, pictures) ->
+                assertTrue("it waits for the answer: $took ms", took >= 2500); assertTrue("the window doesn't: $still ms", still < 2000); assertTrue("it moves: $pictures pictures", pictures > 20) }
+            frames(10); wait.set(0); check().let { (took, _, pictures) -> assertTrue("seen, even if the answer is there at once: $took ms", took in 1_150..4_000); assertTrue("$pictures", pictures > 10) }
+        } finally { slow.close(); updates.resetForTests() }
     }
 
     /** The mouse on Minimize, Maximize and Close can be seen, in every colour. */

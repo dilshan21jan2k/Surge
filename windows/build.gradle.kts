@@ -4,7 +4,7 @@ plugins {
     id("org.jetbrains.compose") version "1.13.0"
 }
 
-version = "1.0.6"
+version = "1.0.7"
 val onWindows = System.getProperty("os.name").startsWith("Windows")
 // A second place for the results, so that trying something out doesn't disturb tests that are running.
 findProperty("surgeOut")?.let { layout.buildDirectory = file(it) }

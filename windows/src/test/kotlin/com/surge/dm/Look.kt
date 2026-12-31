@@ -104,7 +104,7 @@ object Look {
             DownloadStore.add(DownloadStore.get(10)!!.copy(id = 11, fileName = "A walk along the pier at sunset.mp4", url = "https://www.tiktok.com/@x/video/1"))
             fun slate(id: Long) { Prefs.colors.set("slate"); Ui.details = id }
             window("h-film", 1920, 1032) { slate(10) }; window("h-song", 1920, 1032) { slate(7) }; window("h-tall", 1920, 1032) { slate(11) }; window("h-torrent", 1920, 1032) { slate(2) }
-            window("p-film", 1920, 1032, mouse = Mouse(1500f, 300f, false)) { slate(10) }; window("p-filmheld", 1920, 1032, mouse = Mouse(1500f, 300f, true)) { slate(10) }; window("p-tallheld", mouse = Mouse(800f, 200f, true)) { slate(11) }; window("p-song", mouse = Mouse(800f, 200f, false)) { slate(7) }; window("p-tinyheld", 700, 560, mouse = Mouse(150f, 200f, true)) { slate(7) }
+            window("p-film", 1920, 1032, mouse = Mouse(1500f, 300f)) { slate(10) }; window("p-filmheld", 1920, 1032, mouse = Mouse(1500f, 300f, true)) { slate(10) }; window("p-tallheld", mouse = Mouse(800f, 200f, true)) { slate(11) }; window("p-song", mouse = Mouse(800f, 200f, false)) { slate(7) }; window("p-tinyheld", 700, 560, mouse = Mouse(150f, 200f, true)) { slate(7) }
             window("hs-song") { slate(7) }; window("hs-narrow", 900, 700) { slate(7) }; window("hs-tiny", 700, 560) { slate(7) }; window("hs-film") { slate(10) }; window("hs-dark") { slate(7); Prefs.theme.set(2) }
             DownloadStore.add(DownloadStore.get(7)!!.copy(id = 12, fileName = "Anna Lind, Marco Bellini, Yusuf Karaca, Sofia Almeida, Tom Hartley - Moonrise - From \u201CNight Ferry 2\u201D.mp3"))
             listOf("7" to "12", "7.big" to "12.big").forEach { (f, t) -> File(ctx.filesDir, "thumbs").listFiles()!!.filter { it.nameWithoutExtension == f || it.name == f }.forEach { it.copyTo(File(it.parentFile, it.name.replaceFirst(f, t)), true) } }
@@ -141,16 +141,17 @@ object Look {
             }
             window("w-torrent", 1360, 800, mouse = Mouse(1060f, 500f, wheel = 24f)) { page { Ui.details = 2 } }
             window("w-song", 1360, 800) { page { Prefs.theme.set(2); Ui.details = 7 } }
-            window("w-update", 1360, 800) { page { Updates.setForTests(Updates.State.Ready(Updates.News("1.0.7", "", 1, "", listOf("Reads two more sites", "Torrents with many files open faster")))); Ui.over = Over.Update } }
+            window("w-update", 1360, 800) { page { Updates.setForTests(Updates.State.Ready(Updates.News("1.0.7", "", 1, "", listOf("\"Updates\" and \"About\" have a section of their own in the settings, and the list of settings scrolls.", "The check for a new version shows that it is working, and the window no longer stands still meanwhile.", "A preview picture you press and hold is shown on its own, in the middle of the window.")))); Ui.over = Over.Update } }
+            window("w-settings", 1360, 800) { page { Ui.openSettings() } }
         }
         // A new version of Surge.
         val news = Updates.News("1.0.7", "${Updates.PAGE}/releases/download/x", 91_000_000, "0".repeat(64), listOf("Videos from two more sites", "Torrents with many files open faster", "The list keeps its place after a download finishes"))
         fun update(s: Updates.State) { Prefs.colors.set("slate"); Updates.setForTests(s) }
         window("u-ready", 1920, 1032) { update(Updates.State.Ready(news)) }; window("u-ask", 1920, 1032) { update(Updates.State.Ready(news)); Ui.over = Over.Update }
         window("u-rail") { update(Updates.State.Ready(news)); Prefs.sideOpen.set(false) }; window("u-dark") { update(Updates.State.Ready(news)); Prefs.theme.set(2) }
-        window("u-set", 1920, 1032) { update(Updates.State.Ready(news)); Ui.openSettings(); Ui.page = com.surge.dm.ui.Page.WINDOWS }
-        window("u-none", 1920, 1032) { update(Updates.State.None); Ui.openSettings(); Ui.page = com.surge.dm.ui.Page.WINDOWS }; window("u-load") { update(Updates.State.Loading(news, 0.42f)); Ui.openSettings(); Ui.page = com.surge.dm.ui.Page.WINDOWS }
-        window("u-creator", 1920, 1032) { update(Updates.State.None); Ui.openSettings(); Ui.page = com.surge.dm.ui.Page.ABOUT; Ui.over = Over.Creator }
+        window("u-set", 1920, 1032) { update(Updates.State.Ready(news)); Ui.openSettings(); Ui.page = com.surge.dm.ui.Page.UPDATES }
+        window("u-none", 1920, 1032) { update(Updates.State.None); Ui.openSettings(); Ui.page = com.surge.dm.ui.Page.UPDATES }; window("u-load") { update(Updates.State.Loading(news, 0.42f)); Ui.openSettings(); Ui.page = com.surge.dm.ui.Page.UPDATES }
+        window("u-look") { update(Updates.State.Looking); Ui.openSettings(); Ui.page = com.surge.dm.ui.Page.UPDATES }; window("u-creator", 1920, 1032) { update(Updates.State.None); Ui.openSettings(); Ui.page = com.surge.dm.ui.Page.ABOUT; Ui.over = Over.Creator }
         window("u-crash", 1920, 1032) { update(Updates.State.None); Ui.over = Over.Crash(com.surge.dm.util.CrashLog.Report(System.currentTimeMillis(), "Surge crashed", "Surge 1.0.6 for Windows\njava.lang.IllegalStateException: example\n\tat com.surge.dm.engine.Example.run(Example.kt:12)")) }
         update(Updates.State.None)
         window("b-find") { Ui.openSettings(); Ui.find = "me" }; window("b-narrow", 760, 560) { Ui.openSettings() }; window("b-small", 640, 480) { Ui.openSettings() }; window("b-full", 1920, 1032) { Ui.openSettings() }; window("b-dark") { Prefs.theme.set(2); Ui.openSettings() }; window("b-grey", 1920, 1032) { Prefs.colors.set("graphite"); Ui.openSettings() }

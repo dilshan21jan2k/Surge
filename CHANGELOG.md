@@ -1,5 +1,10 @@
 # What's new
 
+## Windows 1.0.7
+- "Updates" and "About" have a section of their own in the settings, and the list of settings scrolls.
+- The check for a new version shows that it is working, and the window no longer stands still meanwhile.
+- A preview picture you press and hold is shown on its own, in the middle of the window.
+
 ## Android 1.0.29
 - Surge updates itself: new versions are fetched in the background, and one tap installs them. Your downloads go on afterwards.
 - "Report a problem" and "Suggest an idea" open a form on Surge's page, already filled in.

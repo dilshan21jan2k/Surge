@@ -9,9 +9,9 @@ Files, torrents, videos and music in one list. No ads, no accounts, no tracking.
 
 <a href="https://github.com/dilshan21jan2k/Surge/releases/latest/download/SurgeSetup.exe"><img src="docs/pictures/get-windows.png" height="56" alt="Download for Windows"></a>
 &nbsp;
-<a href="https://github.com/dilshan21jan2k/Surge/releases/latest/download/Surge.apk"><img src="docs/pictures/get-android.png" height="56" alt="Download for Android"></a>
+<img src="docs/pictures/android-soon.png" height="56" alt="Android: coming soon">
 
-Windows 10 and 11 (64-bit) · Android 10 and newer · [All versions](https://github.com/dilshan21jan2k/Surge/releases) · [What's new](CHANGELOG.md)
+Windows 10 and 11 (64-bit) · [All versions](https://github.com/dilshan21jan2k/Surge/releases) · [What's new](CHANGELOG.md)
 
 <img src="docs/pictures/windows.png" alt="Surge for Windows: the list of downloads">
 
@@ -59,8 +59,7 @@ Windows 10 and 11 (64-bit) · Android 10 and newer · [All versions](https://git
 
 ### Android
 
-1. Download **[Surge.apk](https://github.com/dilshan21jan2k/Surge/releases/latest/download/Surge.apk)** and open it.
-2. The first time, Android asks if your browser may install apps. Allow it, go back, and install.
+Surge for Android 10 and newer is on its way to this page.
 
 ### Is it the real file?
 

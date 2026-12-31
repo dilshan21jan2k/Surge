@@ -22,7 +22,7 @@ import java.io.File
 object Look {
     private const val MB = 1048576L
     private const val GB = 1073741824L
-    private fun wave(peak: Float, n: Int = 60) = List(n) { i -> (peak * (0.72f + 0.2f * kotlin.math.sin(i / 5f) + 0.08f * kotlin.math.sin(i * 1.7f))).coerceAtLeast(0f) }
+    private fun wave(peak: Float, n: Int = 90) = List(n) { i -> (peak * (0.72f + 0.2f * kotlin.math.sin(i / 5f) + 0.08f * kotlin.math.sin(i * 1.7f))).coerceAtLeast(0f) }
 
     fun fill(dir: String) {
         val now = System.currentTimeMillis()
@@ -30,7 +30,7 @@ object Look {
             id = id, kind = kind, url = url, fileName = name, dir = dir, threads = 8, createdAt = now - 3_600_000 * id, status = st, totalBytes = total, downloadedBytes = done, speed = speed, resumable = true,
             startedAt = now - 600_000, completedAt = if (st == Status.COMPLETED) now - 86_400_000 * (id - 7) else 0, activeMs = 140_000, queueKey = id,
         )))
-        item(1, "ubuntu-24.04.3-desktop-amd64.iso", "https://releases.ubuntu.com/24.04.3/ubuntu-24.04.3-desktop-amd64.iso", (5.9 * GB).toLong(), (3.6 * GB).toLong(), Status.DOWNLOADING, (18.4 * MB).toLong()) { it.copy(segments = List(8) { k -> val s = (5.9 * GB / 8).toLong(); Segment(k * s, (k + 1) * s - 1, (s * (0.35 + 0.08 * k)).toLong()) }) }
+        item(1, "ubuntu-24.04.3-desktop-amd64.iso", "https://releases.ubuntu.com/24.04.3/ubuntu-24.04.3-desktop-amd64.iso", (5.9 * GB).toLong(), (3.6 * GB).toLong(), Status.DOWNLOADING, (18.4 * MB).toLong()) { it.copy(activeMs = 215_000, segments = List(8) { k -> val s = (5.9 * GB / 8).toLong(); Segment(k * s, (k + 1) * s - 1, (s * (0.35 + 0.08 * k)).toLong()) }) }
         LiveStore.update(1) { Live(wave(18.4f * MB), List(8) { k -> val s = (5.9 * GB / 8).toLong(); ConnLive(k * s, (k + 1) * s - 1, if (k == 2) s else (s * (0.35 + 0.08 * k)).toLong(), if (k == 2) 0 else (2.4 * MB).toLong(), k != 2) }, 7, (21.2 * MB).toLong()) }
         item(2, "Fedora-Workstation-Live-43-1.6.x86_64", "magnet:?xt=urn:btih:c9e15763f722f23e98a29decdfae341b98d53056&dn=Fedora", (2.7 * GB).toLong(), (0.9 * GB).toLong(), Status.DOWNLOADING, (6.1 * MB).toLong(), Kind.TORRENT) { it.copy(infoHash = "c9e15763f722f23e98a29decdfae341b98d53056", uploadedBytes = 41 * MB) }
         LiveStore.update(2) { Live(wave(6.1f * MB), torrent = TorrentLive("Downloading", 34, 18, 34, 210_000, 2764, 1048576, BooleanArray(2764) { i -> i % 3 == 0 || i < 300 }, (900..960).toSet(), listOf("Fedora/Fedora-Workstation-Live-43-1.6.x86_64.iso" to (2.7 * GB).toLong(), "Fedora/CHECKSUM" to 2048L), longArrayOf((0.9 * GB).toLong(), 2048L), List(5) { k -> PeerLive("185.21.${40 + k}.${17 * k + 3}", listOf("qBittorrent 5.1.2", "Transmission 4.0.6", "", "libtorrent 2.0.11", "Deluge 2.2")[k], (1.6 * MB / (k + 1)).toLong(), 30_000L * k, 1f - k * 0.17f) }, 17.94f)) }
@@ -117,6 +117,7 @@ object Look {
                 if (i.id == 6L) DownloadStore.update(6) { it.copy(status = Status.QUEUED, error = null, retryAt = 0, totalBytes = 348 * MB, downloadedBytes = 0) }
             }
             fun page(f: () -> Unit = {}) { Prefs.colors.set("slate"); Updates.setForTests(Updates.State.None); f() }
+            window("w-top", 1920, 1080) { page { Ui.details = 1 } }; window("w-list", 1360, 800) { page() }
             window("w-windows", 1480, 1012) { page() }; window("w-windows-details", 1360, 800) { page { Ui.details = 1 } }; window("w-windows-dark", 1360, 800) { page { Prefs.theme.set(2); Ui.details = 7 } }
             window("w-windows-settings", 1360, 800) { page { Ui.openSettings() } }
             window("w-windows-update", 1360, 800) { page { Updates.setForTests(Updates.State.Ready(Updates.News("1.0.7", "", 1, "", listOf("Reads two more sites", "Torrents with many files open faster")))); Ui.over = Over.Update } }

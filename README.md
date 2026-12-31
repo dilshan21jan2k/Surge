@@ -13,7 +13,7 @@ Files, torrents, videos and music in one list. No ads, no accounts, no tracking.
 
 Windows 10 and 11 (64-bit) · [All versions](https://github.com/dilshan21jan2k/Surge/releases) · [What's new](CHANGELOG.md)
 
-<img src="docs/pictures/windows.png" alt="Surge for Windows: the list of downloads">
+<img src="docs/pictures/windows.png" alt="Surge for Windows: the list of downloads, and one of them with its details">
 
 </div>
 
@@ -42,7 +42,7 @@ Windows 10 and 11 (64-bit) · [All versions](https://github.com/dilshan21jan2k/S
 
 <div align="center">
 
-<img src="docs/pictures/windows-details.png" width="49%" alt="A download with its details">
+<img src="docs/pictures/windows-list.png" width="49%" alt="The list of downloads">
 <img src="docs/pictures/windows-settings.png" width="49%" alt="Settings">
 <img src="docs/pictures/windows-dark.png" width="49%" alt="Surge in dark">
 <img src="docs/pictures/windows-update.png" width="49%" alt="A new version is ready">

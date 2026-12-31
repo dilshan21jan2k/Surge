@@ -4,6 +4,8 @@
     tools/release.py windows 1.0.6 SurgeSetup-1.0.6.exe
     tools/release.py android 1.0.28 Surge-1.0.28.apk
 
+This usually runs on GitHub: the finished file waits in the branch "upload", and "Publish a version" under Actions
+(.github/workflows/publish.yml) publishes it when somebody who may do that presses the button.
 Needs the GitHub program "gh", signed in. Every release carries the newest file of both systems, so that the links to
 "releases/latest/download/..." always work, and updates.json, which Surge reads once a day. What is new comes from
 CHANGELOG.md. With --files FOLDER nothing is published: the files are only written there.
@@ -47,7 +49,7 @@ def main():
         if any(r["tagName"] == tag for r in old):
             sys.exit(f"{tag} is published already")
         if any(r["isLatest"] for r in old):
-            gh("release", "download", "--dir", str(work))  # the newest one
+            gh("release", "download", "--pattern", "*", "--dir", str(work))  # the newest one
             known = json.loads((work / "updates.json").read_text(encoding="utf-8"))
     for system, name in NAMES.items():  # nothing damaged is carried along
         if system != a.system and system in known:

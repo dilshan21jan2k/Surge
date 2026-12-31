@@ -1,0 +1,53 @@
+name: Publish a version
+run-name: Publish what is ready
+
+# Only by hand, and only for people who may change this repository.
+on: workflow_dispatch
+
+permissions:
+  contents: write
+
+concurrency: publish
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash # stops at the first thing that fails, also inside a pipe
+    steps:
+      - uses: actions/checkout@v4
+
+      # The finished file and a note on what it is: {"system": "windows", "version": "1.0.6", "file": "SurgeSetup.exe", "sha256": "..."}
+      - name: Get the file that is ready
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! git fetch --depth 1 origin refs/heads/upload:refs/remotes/origin/upload; then
+            echo "::error::Nothing is ready to be published."
+            exit 1
+          fi
+          git worktree add --detach ../upload origin/upload
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, re, sys
+          at = pathlib.Path("../upload")
+          note = json.loads((at / "ready.json").read_text(encoding="utf-8"))
+          file = at / pathlib.PurePosixPath(note["file"]).name
+          if note["system"] not in ("windows", "android") or not re.fullmatch(r"\d+(\.\d+){1,3}", note["version"]):
+              sys.exit("::error::ready.json isn't right")
+          if hashlib.sha256(file.read_bytes()).hexdigest() != note["sha256"]:
+              sys.exit("::error::The file isn't the one that was made ready.")
+          with open(os.environ["GITHUB_ENV"], "a") as env:
+              env.write(f"SYSTEM={note['system']}\nVERSION={note['version']}\nFILE={file.resolve()}\n")
+          print(f"{file.name}: Surge {note['version']} for {note['system']}, {file.stat().st_size} bytes")
+          PY
+
+      - name: Publish it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/release.py "$SYSTEM" "$VERSION" "$FILE" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # It is part of the release now, and would only make every copy of this repository bigger.
+      - name: Tidy up
+        run: git push origin --delete upload

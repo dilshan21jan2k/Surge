@@ -7,11 +7,11 @@
 **A fast, good-looking download manager for Windows and Android.**<br>
 Files, torrents, videos and music in one list. No ads, no accounts, no tracking.
 
-<a href="https://github.com/dilshan21jan2k/Surge/releases/latest/download/SurgeSetup.exe"><img src="docs/pictures/get-windows.png" height="56" alt="Download for Windows"></a>
-&nbsp;
-<a href="https://github.com/dilshan21jan2k/Surge/releases/latest/download/Surge.apk"><img src="docs/pictures/get-android.png" height="56" alt="Download for Android"></a>
+<a href="https://github.com/dilshan21jan2k/Surge/releases/latest/download/SurgeSetup.exe"><img src="docs/pictures/get-windows.png" width="292" alt="Download for Windows"></a>
+<a href="https://github.com/dilshan21jan2k/Surge/releases/latest/download/Surge.apk"><img src="docs/pictures/get-android.png" width="292" alt="Download for Android"></a>
 
-Windows 10 and 11 (64-bit) · Android 10 and newer
+Windows 10 and 11 (64-bit)<br>
+Android 10 and newer
 
 [Windows](#surge-for-windows) · [Android](#surge-for-android) · [All versions](https://github.com/dilshan21jan2k/Surge/releases) · [What's new](CHANGELOG.md)
 

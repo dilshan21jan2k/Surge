@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Makes the pictures for the page: both apps side by side for the top, and the same six screens of each app, for wide
+"""Makes the pictures for the page: the two buttons, both apps side by side for the top, and the same six screens of each app, for wide
 screens and for phones. README.md shows them.
 
     tools/page_pictures.py                                     puts the single pictures together again
@@ -13,6 +13,7 @@ Needs Python 3 with Pillow.
 """
 import argparse
 import pathlib
+import re
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 HERE = pathlib.Path(__file__).resolve().parent.parent
@@ -102,6 +103,62 @@ def sheet(system, name, columns, width, each, edge, gap, letters, corner):
     save(out, name, corner)
 
 
+# The logos, 24 by 24: four panes for Windows, the robot's head with its two eyes for Android.
+LOGOS = {
+    "windows": ["M3 3H11.4V11.4H3Z", "M12.6 3H21V11.4H12.6Z", "M3 12.6H11.4V21H3Z", "M12.6 12.6H21V21H12.6Z"],
+    "android": ["M17.6 9.48L19.44 6.3C19.6 5.99 19.48 5.61 19.18 5.45C18.89 5.3 18.53 5.39 18.35 5.67L16.47 8.91C13.61 7.7 10.39 7.7 7.53 8.91"
+                "L5.65 5.67C5.46 5.38 5.07 5.29 4.78 5.47C4.5 5.65 4.41 6.01 4.56 6.3L6.4 9.48C3.3 11.25 1.28 14.44 1 18H23C22.72 14.44 20.7 11.25 17.6 9.48Z",
+                "M8.25 14C8.25 14.69 7.69 15.25 7 15.25C6.31 15.25 5.75 14.69 5.75 14C5.75 13.31 6.31 12.75 7 12.75C7.69 12.75 8.25 13.31 8.25 14Z",
+                "M18.25 14C18.25 14.69 17.69 15.25 17 15.25C16.31 15.25 15.75 14.69 15.75 14C15.75 13.31 16.31 12.75 17 12.75C17.69 12.75 18.25 13.31 18.25 14Z"],
+}
+
+
+def outline(path):
+    """The points along a path of M, L, H, V, C and Z."""
+    points = []
+    for kind, numbers in re.findall(r"([MLHVCZ])([^MLHVCZ]*)", path):
+        n = [float(v) for v in numbers.split()]
+        if kind in "ML":
+            points.append((n[0], n[1]))
+        elif kind == "H":
+            points.append((n[0], points[-1][1]))
+        elif kind == "V":
+            points.append((points[-1][0], n[0]))
+        elif kind == "C":
+            for i in range(0, len(n), 6):
+                a, (b, c, d) = points[-1], [(n[i + k], n[i + k + 1]) for k in (0, 2, 4)]
+                points += [tuple((1 - t) ** 3 * a[j] + 3 * (1 - t) ** 2 * t * b[j] + 3 * (1 - t) * t * t * c[j] + t ** 3 * d[j] for j in (0, 1))
+                           for t in (q / 24 for q in range(1, 25))]
+    return points
+
+
+def buttons():
+    """Both of the same size, with the logo and the text at the same place: on a phone they stand below each other."""
+    width, height, scale, back = 280, 56, 12, (0x4F, 0x58, 0x66)  # Drawn at 12 times their size on the page, saved at 4 times.
+    font = ImageFont.truetype(FONT, round(17.5 * scale))
+    texts = {"windows": "Download for Windows", "android": "Download for Android"}
+    logo, gap = 26, 14
+    start = (width - logo - gap - max(font.getlength(t) for t in texts.values()) / scale) / 2
+    for system, text in texts.items():
+        out = Image.new("RGBA", (width * scale, height * scale), back + (255,))
+        draw = ImageDraw.Draw(out)
+        # The robot's head is wider than high: its middle is not that of its square.
+        paths = [outline(p) for p in LOGOS[system]]
+        middle = (min(y for _, y in paths[0]) + max(y for p in paths for _, y in p)) / 2
+        for i, points in enumerate(paths):
+            hole = system == "android" and i > 0
+            draw.polygon([((start + x * logo / 24) * scale, (height / 2 + (y - middle) * logo / 24) * scale) for x, y in points], fill=back if hole else "white")
+        draw.text(((start + logo + gap) * scale, height / 2 * scale), text, font=font, fill="white", anchor="lm")
+        mask = Image.new("L", out.size, 0)
+        ImageDraw.Draw(mask).rounded_rectangle((0, 0, out.width - 1, out.height - 1), out.height // 2, fill=255)
+        out.putalpha(mask)
+        # See-through at both sides: the space between them when they stand beside each other.
+        whole = Image.new("RGBA", ((width + 12) * 4, height * 4), back + (0,))
+        whole.paste(out.resize((width * 4, height * 4), Image.LANCZOS), (6 * 4, 0))
+        whole.save(PICTURES / f"get-{system}.png", optimize=True)
+        print(f"get-{system}.png", whole.size)
+
+
 ask = argparse.ArgumentParser()
 ask.add_argument("--windows")
 ask.add_argument("--android")
@@ -110,6 +167,7 @@ if new.windows:
     take(new.windows, "windows")
 if new.android:
     take(new.android, "android")
+buttons()
 top("top.png", ["windows.png", "android-list.png", "android-details.png"], 2400, 56, 40, 67)
 sheet("windows", "windows-all.png", 2, 2000, 914, 60, 52, 38, 56)
 sheet("windows", "windows-all-phone.png", 1, 1080, 984, 48, 60, 46, 56)

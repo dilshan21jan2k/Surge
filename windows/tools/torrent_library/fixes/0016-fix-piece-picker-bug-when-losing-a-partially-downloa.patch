@@ -1,0 +1,43 @@
+From 59c6065d1478c01009a95e31dff97fea1537bfd0 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Fri, 25 Dec 2026 08:07:43 +0000
+Subject: [PATCH 16/17] fix piece picker bug when losing a partially downloaded
+ piece
+
+---
+ src/piece_picker.cpp | 13 +++++++++++--
+ 1 file changed, 11 insertions(+), 2 deletions(-)
+
+diff --git a/src/piece_picker.cpp b/src/piece_picker.cpp
+index 58001deba..339238c69 100644
+--- a/src/piece_picker.cpp
++++ b/src/piece_picker.cpp
+@@ -1619,6 +1619,7 @@ namespace libtorrent::aux {
+ 			<< index << ")" << std::endl;
+ #endif
+ 
++		int const prev_priority = p.priority(this);
+ 		bool have_piece = p.flushed();
+ 		if (!have_piece)
+ 		{
+@@ -1645,10 +1646,18 @@ namespace libtorrent::aux {
+ 			}
+ 		}
+ 
+-		p.set_not_flushed();
++		// unless we have the piece, p.index is its position in the piece list
++		if (p.flushed())
++			p.set_not_flushed();
+ 
+ 		if (m_dirty) return;
+-		if (p.priority(this) >= 0) add(index);
++		int const new_priority = p.priority(this);
++		if (new_priority == prev_priority)
++			return;
++		if (prev_priority == -1)
++			add(index);
++		else
++			update(prev_priority, p.index);
+ 	}
+ 
+ 	// this is used to indicate that we successfully have

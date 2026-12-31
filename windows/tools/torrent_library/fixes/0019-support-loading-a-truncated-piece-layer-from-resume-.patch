@@ -1,0 +1,35 @@
+From 4f3c6ddc39e8f8ef5bba4cf01d27479bcdda0c83 Mon Sep 17 00:00:00 2001
+From: Arvid Norberg <arvid@libtorrent.org>
+Date: Wed, 16 Dec 2026 22:05:04 +0100
+Subject: [PATCH] support loading a truncated piece layer from resume data
+
+---
+ src/merkle_tree.cpp | 12 ++++++++++++
+ 1 file changed, 12 insertions(+)
+
+diff --git a/src/merkle_tree.cpp b/src/merkle_tree.cpp
+index 88d0b29d0..277e18e8f 100644
+--- a/src/merkle_tree.cpp
++++ b/src/merkle_tree.cpp
+@@ -199,6 +199,18 @@ namespace {
+ 			if (cursor >= t.size()) break;
+ 			m_tree[int(i)] = t[cursor++];
+ 		}
++
++		// the piece layer padding is implied, and may not be included in the
++		// resume data. Without it, hashes next to the padding would be dropped
++		// for lack of a sibling to validate against
++		if (m_blocks_per_piece_log > 0)
++		{
++			int const first_piece = piece_layer_start();
++			int const end_layer = first_piece + merkle_num_leafs(num_pieces());
++			sha256_hash const pad_hash = merkle_pad(1 << m_blocks_per_piece_log, 1);
++			for (int i = first_piece + num_pieces(); i < end_layer; ++i)
++				m_tree[i] = pad_hash;
++		}
+ 		merkle_fill_partial_tree(m_tree);
+ 
+ 		// this suggests that none of the hashes in the tree can be
+-- 
+2.43.0
+

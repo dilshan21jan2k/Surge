@@ -1,0 +1,114 @@
+From 76d06a3aa7cafc0cc927e164898168f39ed634b2 Mon Sep 17 00:00:00 2001
+From: Arvid Norberg <arvid@libtorrent.org>
+Date: Tue, 22 Dec 2026 18:12:02 +0100
+Subject: [PATCH 13/17] don't drop node entries that have lookups in-flight,
+ even when they exceed the limit of 100. ANT-2026-ZTTWRQK3
+
+---
+ include/libtorrent/kademlia/observer.hpp      |  1 -
+ .../kademlia/traversal_algorithm.hpp          |  2 +-
+ src/kademlia/rpc_manager.cpp                  |  2 +-
+ src/kademlia/traversal_algorithm.cpp          | 44 +++++++++----------
+ 4 files changed, 23 insertions(+), 26 deletions(-)
+
+diff --git a/include/libtorrent/kademlia/observer.hpp b/include/libtorrent/kademlia/observer.hpp
+index 777b4e64e..a0bce2bb2 100644
+--- a/include/libtorrent/kademlia/observer.hpp
++++ b/include/libtorrent/kademlia/observer.hpp
+@@ -135,7 +135,6 @@ public:
+ #if TORRENT_USE_ASSERTS
+ 	bool m_in_constructor = true;
+ 	bool m_was_sent = false;
+-	bool m_was_abandoned = false;
+ 	bool m_in_use = true;
+ #endif
+ };
+diff --git a/include/libtorrent/kademlia/traversal_algorithm.hpp b/include/libtorrent/kademlia/traversal_algorithm.hpp
+index 49e654d7f..13433cac9 100644
+--- a/include/libtorrent/kademlia/traversal_algorithm.hpp
++++ b/include/libtorrent/kademlia/traversal_algorithm.hpp
+@@ -124,7 +124,7 @@ private:
+ 	std::int8_t m_branch_factor = 3;
+ 	// the number of elements at the beginning of m_results that are sorted by
+ 	// node_id.
+-	std::int8_t m_sorted_results = 0;
++	std::int16_t m_sorted_results = 0;
+ 	std::int16_t m_responses = 0;
+ 	std::int16_t m_timeouts = 0;
+ 
+diff --git a/src/kademlia/rpc_manager.cpp b/src/kademlia/rpc_manager.cpp
+index 342d85883..ff4deb82c 100644
+--- a/src/kademlia/rpc_manager.cpp
++++ b/src/kademlia/rpc_manager.cpp
+@@ -491,7 +491,7 @@ observer::~observer()
+ 	// reported back to the traversal_algorithm as
+ 	// well. If it wasn't sent, it cannot have been
+ 	// reported back
+-	TORRENT_ASSERT(m_was_sent == bool(flags & flag_done) || m_was_abandoned);
++	TORRENT_ASSERT(m_was_sent == bool(flags & flag_done));
+ 	TORRENT_ASSERT(!m_in_constructor);
+ #if TORRENT_USE_ASSERTS
+ 	TORRENT_ASSERT(m_in_use);
+diff --git a/src/kademlia/traversal_algorithm.cpp b/src/kademlia/traversal_algorithm.cpp
+index 8199530ec..b82ab4f1b 100644
+--- a/src/kademlia/traversal_algorithm.cpp
++++ b/src/kademlia/traversal_algorithm.cpp
+@@ -233,28 +233,28 @@ void traversal_algorithm::add_entry(node_id const& id
+ 
+ 	if (m_results.size() > 100)
+ 	{
+-		std::for_each(m_results.begin() + 100, m_results.end()
+-			, [this](std::shared_ptr<observer> const& ptr)
++		// dropping the last outstanding request, possibly the one whose reply is
++		// being processed, would leave nothing to advance the traversal. The
++		// branch factor bounds how far past the limit this can grow
++		auto const in_flight = [](observer_ptr const& ob)
+ 		{
+-			if ((ptr->flags & (observer::flag_queried | observer::flag_failed | observer::flag_alive))
+-				== observer::flag_queried)
+-			{
+-				// set the done flag on any outstanding queries to prevent them from
+-				// calling finished() or failed()
+-				ptr->flags |= observer::flag_done;
+-				TORRENT_ASSERT(m_invoke_count > 0);
+-				--m_invoke_count;
+-
+-				if (ptr->flags & observer::flag_short_timeout)
+-					restore_branch_factor();
+-			}
+-
+-#if TORRENT_USE_ASSERTS
+-			ptr->m_was_abandoned = true;
+-#endif
+-		});
+-		m_results.resize(100);
+-		m_sorted_results = std::min(std::int8_t(100), m_sorted_results);
++			return (ob->flags & (observer::flag_queried | observer::flag_failed | observer::flag_alive))
++				== observer::flag_queried;
++		};
++
++		// some of the removed entries may be in the sorted prefix. The new
++		// boundary must be counted before remove_if() compacts the range. Both
++		// scans only cover the few entries past the limit
++		auto const first_dropped = m_results.begin() + 100;
++		if (m_sorted_results > 100)
++		{
++			m_sorted_results = aux::numeric_cast<std::int16_t>(100 + std::count_if(first_dropped
++				, m_results.begin() + m_sorted_results, in_flight));
++		}
++		// TODO: use std::erase_if() in C++20
++		m_results.erase(std::remove_if(first_dropped, m_results.end()
++			, [&](observer_ptr const& ob) { return !in_flight(ob); }), m_results.end());
++		TORRENT_ASSERT(std::size_t(m_sorted_results) <= m_results.size());
+ 	}
+ }
+ 
+@@ -662,8 +662,6 @@ void traversal_algorithm::check_invariant() const
+ 		TORRENT_ASSERT(!o.m_in_constructor);
+ 		TORRENT_ASSERT(o.m_in_use);
+ 		TORRENT_ASSERT(o.m_was_sent == bool(o.flags & observer::flag_queried) || (o.flags & observer::flag_failed));
+-		if (o.m_was_abandoned)
+-			TORRENT_ASSERT(o.flags & observer::flag_done);
+ #endif
+ 	}
+ 

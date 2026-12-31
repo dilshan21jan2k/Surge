@@ -1,0 +1,241 @@
+From 306a4b22d989c7628f73214ae954a447f39dd41a Mon Sep 17 00:00:00 2001
+From: Arvid Norberg <arvid@libtorrent.org>
+Date: Tue, 15 Dec 2026 19:41:09 +0100
+Subject: [PATCH] don't save merkle tree nodes below the piece layer in resume
+ data. ANT-2026-2O6AT6WA
+
+---
+ include/libtorrent/add_torrent_params.hpp | 15 ++++---
+ include/libtorrent/aux_/merkle_tree.hpp   |  4 +-
+ src/hash_picker.cpp                       |  4 +-
+ src/merkle_tree.cpp                       | 53 +++++++++++++++++++----
+ src/torrent.cpp                           | 25 ++++-------
+ src/write_resume_data.cpp                 |  4 +-
+ 6 files changed, 68 insertions(+), 37 deletions(-)
+
+diff --git a/include/libtorrent/add_torrent_params.hpp b/include/libtorrent/add_torrent_params.hpp
+index 9aebfdfeb..5e779f2d6 100644
+--- a/include/libtorrent/add_torrent_params.hpp
++++ b/include/libtorrent/add_torrent_params.hpp
+@@ -357,16 +357,17 @@ TORRENT_VERSION_NAMESPACE_3
+ 		aux::vector<std::vector<sha256_hash>, file_index_t> merkle_trees;
+ 
+ 		// if set, indicates which hashes are included in the corresponding
+-		// vector of ``merkle_trees``. These bitmasks always cover the full
+-		// tree, a cleared bit means the hash is all zeros (i.e. not set) and
+-		// set bit means the next hash in the corresponding vector in
+-		// ``merkle_trees`` is the hash for that node. This is an optimization
+-		// to avoid storing a lot of zeros.
++		// vector of ``merkle_trees``. A cleared bit means the hash is all
++		// zeros (i.e. not set) and set bit means the next hash in the
++		// corresponding vector in ``merkle_trees`` is the hash for that node.
++		// This is an optimization to avoid storing a lot of zeros. A bitmask
++		// may be shorter than the full tree, nodes past its end are not set.
+ 		aux::vector<bitfield, file_index_t> merkle_tree_mask;
+ 
+ 		// bit-fields indicating which v2 leaf hashes have been verified
+-		// against the root hash. If this vector is empty and merkle_trees is
+-		// non-empty it implies that all hashes in merkle_trees are verified.
++		// against the root hash. A missing or empty bitfield marks none of the
++		// file's leaf hashes as verified. Leaf hashes are only saved when the
++		// piece size is 16 kiB, with larger pieces these bitfields are empty.
+ 		aux::vector<bitfield, file_index_t> verified_leaf_hashes;
+ 
+ 		// this is a map of file indices in the torrent and new filenames to be
+diff --git a/include/libtorrent/aux_/merkle_tree.hpp b/include/libtorrent/aux_/merkle_tree.hpp
+index 367244be6..bdb475996 100644
+--- a/include/libtorrent/aux_/merkle_tree.hpp
++++ b/include/libtorrent/aux_/merkle_tree.hpp
+@@ -84,7 +84,9 @@ struct TORRENT_EXTRA_EXPORT merkle_tree
+ 	std::vector<sha256_hash> build_vector() const;
+ 	std::pair<std::vector<sha256_hash>, bitfield> build_sparse_vector() const;
+ 
+-	// get bits indicating if each leaf hash is verified
++	// get bits indicating if each leaf hash is verified. An empty bitfield
++	// means none are, which is the case when only the root or the piece
++	// layer is known, with more than one block per piece.
+ 	bitfield verified_leafs() const;
+ 
+ 	// returns true if the entire tree is known and verified
+diff --git a/src/hash_picker.cpp b/src/hash_picker.cpp
+index aaedf7f9c..f6fae934d 100644
+--- a/src/hash_picker.cpp
++++ b/src/hash_picker.cpp
+@@ -90,7 +90,6 @@ bool validate_hash_request(hash_request const& hr, file_storage const& fs)
+ 			if (m_files.pad_file_at(f)) continue;
+ 
+ 			auto const& tree = m_merkle_trees[f];
+-			auto const v = tree.verified_leafs();
+ 
+ 			if (m_files.file_size(f) <= m_files.piece_length())
+ 				continue;
+@@ -112,7 +111,8 @@ bool validate_hash_request(hash_request const& hr, file_storage const& fs)
+ 						m_piece_hash_requested[f][i].have = true;
+ 						break;
+ 					}
+-					if ((m_files.piece_length() == default_block_size && !v.get_bit(j))
++					if ((m_files.piece_length() == default_block_size
++							&& !tree.blocks_verified(j, 1))
+ 						|| (m_files.piece_length() > default_block_size
+ 							&& !tree.has_node(piece_layer_start + j)))
+ 						break;
+diff --git a/src/merkle_tree.cpp b/src/merkle_tree.cpp
+index c9c8b957f..f31d436d9 100644
+--- a/src/merkle_tree.cpp
++++ b/src/merkle_tree.cpp
+@@ -841,20 +841,39 @@ namespace {
+ 	{
+ 		if (m_mode == mode_t::uninitialized_tree) return {{}, {}};
+ 
+-		bitfield mask{int(size())};
++		// block hashes can be recomputed from disk and verified against the
++		// piece layer, they're not worth the space
++		int const end_piece_layer = merkle_get_first_child(piece_layer_start());
++		bitfield mask{end_piece_layer};
+ 		std::vector<sha256_hash> ret;
+ 		switch (m_mode)
+ 		{
+ 			case mode_t::uninitialized_tree: break;
+ 			case mode_t::empty_tree: break;
+-			case mode_t::full_tree:
+-				for (int i = 0, end = m_tree.end_index(); i < end; ++i)
++			case mode_t::full_tree: {
++				int const first_piece = piece_layer_start();
++				int const end_piece = first_piece + num_pieces();
++				// interior nodes are only set once verified, so a complete piece
++				// layer can be saved on its own. Its padding must be left out of
++				// the mask for load_sparse_tree() to load it as a piece layer.
++				if (m_blocks_per_piece_log > 0
++					&& std::none_of(m_tree.begin() + first_piece,
++						m_tree.begin() + end_piece,
++						[](sha256_hash const& h) { return h.is_all_zeros(); }))
++				{
++					for (int i = first_piece; i < end_piece; ++i)
++						mask.set_bit(i);
++					ret.assign(m_tree.begin() + first_piece, m_tree.begin() + end_piece);
++					break;
++				}
++				for (int i = 0; i < end_piece_layer; ++i)
+ 				{
+ 					if (m_tree[i].is_all_zeros()) continue;
+ 					ret.push_back(m_tree[i]);
+ 					mask.set_bit(i);
+ 				}
+ 				break;
++			}
+ 			case mode_t::piece_layer:
+ 			{
+ 				int const piece_layer_size = merkle_num_leafs(num_pieces());
+@@ -865,10 +884,20 @@ namespace {
+ 			}
+ 			case mode_t::block_layer:
+ 			{
+-				int const num_leafs = merkle_num_leafs(m_num_blocks);
+-				for (int i = merkle_first_leaf(num_leafs), end = i + m_tree.end_index(); i < end; ++i)
+-					mask.set_bit(i);
+-				ret = m_tree;
++				if (num_pieces() == 1)
++				{
++					// the piece hash is the root, which get_piece_layer() would
++					// compute padded to a full piece
++					mask.set_bit(0);
++					ret.push_back(root());
++				}
++				else
++				{
++					auto layer = get_piece_layer();
++					for (int i = piece_layer_start(), end = i + int(layer.size()); i < end; ++i)
++						mask.set_bit(i);
++					ret = std::move(layer);
++				}
+ 				break;
+ 			}
+ 		}
+@@ -882,11 +911,17 @@ namespace {
+ 		// the piece size is a single block.
+ 		switch (m_mode)
+ 		{
++			// an empty bitfield means no leaf is verified, without spending a
++			// bit per block
+ 			case mode_t::uninitialized_tree:
+ 			case mode_t::empty_tree:
+-				return {m_num_blocks, m_num_blocks == 1};
++				if (m_num_blocks == 1)
++					return {1, true};
++				return {};
+ 			case mode_t::piece_layer:
+-				return {m_num_blocks, piece_levels() == 0};
++				if (piece_levels() == 0)
++					return {m_num_blocks, true};
++				return {};
+ 			case mode_t::block_layer:
+ 				return {m_num_blocks, true};
+ 			case mode_t::full_tree:
+diff --git a/src/torrent.cpp b/src/torrent.cpp
+index 2d138ecbf..acf169849 100644
+--- a/src/torrent.cpp
++++ b/src/torrent.cpp
+@@ -8029,6 +8029,10 @@ bool trigger_announce(aux::session_interface& ses,
+ 			ret.merkle_tree_mask.reserve(num_files);
+ 			ret.verified_leaf_hashes.clear();
+ 			ret.verified_leaf_hashes.reserve(num_files);
++			// the verified bits refer to block hashes, which aren't saved
++			// unless they're also the piece hashes
++			bool const save_verified =
++				!valid_metadata() || m_torrent_file->piece_length() == default_block_size;
+ 			for (auto i : m_merkle_trees.range())
+ 			{
+ 				if (valid_metadata() && m_torrent_file->layout().pad_file_at(i))
+@@ -8043,23 +8047,10 @@ bool trigger_announce(aux::session_interface& ses,
+ 				auto [sparse_tree, mask] = t.build_sparse_vector();
+ 				ret.merkle_trees.emplace_back(std::move(sparse_tree));
+ 				ret.merkle_tree_mask.emplace_back(std::move(mask));
+-				ret.verified_leaf_hashes.emplace_back(t.verified_leafs());
+-			}
+-
+-			if (!has_hash_picker() && !m_have_all && valid_metadata())
+-			{
+-				file_storage const& fs = m_torrent_file->layout();
+-				ret.verified_leaf_hashes.reserve(fs.num_files());
+-				for (file_index_t f(0); f != fs.end_file(); ++f)
+-				{
+-					if (fs.pad_file_at(f) || fs.file_size(f) == 0)
+-					{
+-						ret.verified_leaf_hashes.emplace_back();
+-						continue;
+-					}
+-					ret.verified_leaf_hashes.emplace_back(
+-						fs.file_num_blocks(f), false);
+-				}
++				if (save_verified)
++					ret.verified_leaf_hashes.emplace_back(t.verified_leafs());
++				else
++					ret.verified_leaf_hashes.emplace_back();
+ 			}
+ 		}
+ 	}
+diff --git a/src/write_resume_data.cpp b/src/write_resume_data.cpp
+index 0a4be7986..dc428f135 100644
+--- a/src/write_resume_data.cpp
++++ b/src/write_resume_data.cpp
+@@ -23,6 +23,7 @@ see LICENSE file.
+ #include "libtorrent/aux_/numeric_cast.hpp" // for clamp
+ #include "libtorrent/aux_/merkle.hpp" // for merkle_
+ #include "libtorrent/aux_/ip_helpers.hpp" // for is_v6
++#include "libtorrent/aux_/ceil_div.hpp"
+ 
+ namespace libtorrent {
+ namespace {
+@@ -177,7 +178,8 @@ namespace {
+ 
+ 				// the unfinished piece's index
+ 				piece_struct["piece"] = static_cast<int>(p.first);
+-				piece_struct["bitmask"] = std::string(p.second.data(), std::size_t(p.second.size() + 7) / 8);
++				piece_struct["bitmask"] =
++					std::string(p.second.data(), std::size_t(aux::ceil_div(p.second.size(), 8)));
+ 				// push the struct onto the unfinished-piece list
+ 				up.push_back(std::move(piece_struct));
+ 			}
+-- 
+2.43.0
+

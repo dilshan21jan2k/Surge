@@ -1,0 +1,157 @@
+From 6805d45cf97f6bcaaffeb7fbcf89144cf929b802 Mon Sep 17 00:00:00 2001
+From: Arvid Norberg <arvid@libtorrent.org>
+Date: Fri, 4 Dec 2026 20:33:25 +0100
+Subject: [PATCH 08/17] uTP advertized receive window should stay within the
+ underlying UDP socket's kernel buffer limit, and since the UDP socket is
+ shared across all uTP osckets, DHT, LSD, UPnP and UDP trackers, it needs a
+ larger receive buffer
+
+---
+ include/libtorrent/aux_/session_impl.hpp      |  5 ++
+ .../libtorrent/aux_/utp_socket_manager.hpp    |  4 ++
+ include/libtorrent/settings_pack.hpp          |  4 +-
+ src/session_impl.cpp                          | 47 ++++++++++++++++++-
+ src/utp_stream.cpp                            | 12 +++--
+ 5 files changed, 66 insertions(+), 6 deletions(-)
+
+diff --git a/include/libtorrent/aux_/session_impl.hpp b/include/libtorrent/aux_/session_impl.hpp
+index 6885cee16..b6d10db0f 100644
+--- a/include/libtorrent/aux_/session_impl.hpp
++++ b/include/libtorrent/aux_/session_impl.hpp
+@@ -176,6 +176,11 @@ namespace aux {
+ 			return {local_endpoint.address(), local_endpoint.port()};
+ 		}
+ 
++		int max_receive_window() const override { return max_utp_receive_window; }
++
++		// derived from the UDP socket's kernel receive buffer size
++		int max_utp_receive_window = std::numeric_limits<int>::max();
++
+ 		// returns true if this listen socket/interface can reach and be reached
+ 		// by the given address. This is useful to know whether it should be
+ 		// announced to a tracker (given the tracker's IP) or whether it should
+diff --git a/include/libtorrent/aux_/utp_socket_manager.hpp b/include/libtorrent/aux_/utp_socket_manager.hpp
+index f491be87a..72413472a 100644
+--- a/include/libtorrent/aux_/utp_socket_manager.hpp
++++ b/include/libtorrent/aux_/utp_socket_manager.hpp
+@@ -36,6 +36,10 @@ namespace aux {
+ 	struct TORRENT_EXTRA_EXPORT utp_socket_interface
+ 	{
+ 		virtual udp::endpoint get_local_endpoint() = 0;
++		// the largest receive window a uTP stream on this socket should
++		// advertise. All streams share the socket's kernel receive buffer.
++		virtual int max_receive_window() const = 0;
++
+ 	protected:
+ 		virtual ~utp_socket_interface() = default;
+ 	};
+diff --git a/include/libtorrent/settings_pack.hpp b/include/libtorrent/settings_pack.hpp
+index 3cf3a1c02..be15ff9b6 100644
+--- a/include/libtorrent/settings_pack.hpp
++++ b/include/libtorrent/settings_pack.hpp
+@@ -1518,7 +1518,9 @@ namespace aux {
+ 			// Note that uTP peers share a single UDP socket buffer for each of the
+ 			// ``listen_interfaces``, along with DHT and UDP tracker traffic.
+ 			// If the buffer size is too small for the combined traffic through the
+-			// socket, packets may be dropped.
++			// socket, packets may be dropped. The UDP socket's receive buffer is
++			// never set lower than 1.5 MiB (subject to OS limits). The receive window advertised to uTP peers
++			// is capped based on the UDP socket's actual receive buffer size.
+ 			recv_socket_buffer_size,
+ 			send_socket_buffer_size,
+ 
+diff --git a/src/session_impl.cpp b/src/session_impl.cpp
+index 5d26aceee..2cbfb2d6a 100644
+--- a/src/session_impl.cpp
++++ b/src/session_impl.cpp
+@@ -1615,6 +1615,49 @@ namespace {
+ 		}
+ 	}
+ 
++	namespace {
++
++	// all uTP streams share one UDP socket (along with DHT and UDP trackers)
++	// so the OS default receive buffer is easily overrun by a single fast
++	// peer. Below roughly this size, the window cap derived from it would
++	// drop below the 1 MiB uTP streams otherwise advertise.
++	constexpr int min_udp_recv_buffer_size = 1536 * 1024;
++
++	void set_udp_socket_buffer_size(
++		listen_socket_t& ls, aux::session_settings const& sett, error_code& ec)
++	{
++		auto& sock = ls.udp_sock->sock;
++		set_socket_buffer_size(sock, sett, ec);
++
++		error_code ignore;
++		udp::socket::receive_buffer_size current;
++		// recv_socket_buffer_size is sized for a single TCP peer, so for the
++		// shared UDP socket it may only raise the buffer. Best effort, Linux
++		// silently caps this at net.core.rmem_max
++		sock.get_option(current, ignore);
++		if (!ignore && current.value() < min_udp_recv_buffer_size)
++			sock.set_option(udp::socket::receive_buffer_size(min_udp_recv_buffer_size), ignore);
++
++		ignore.clear();
++		sock.get_option(current, ignore);
++		if (ignore || current.value() <= 0)
++		{
++			ls.max_utp_receive_window = std::numeric_limits<int>::max();
++			return;
++		}
++
++		// leave some headroom for DHT and tracker traffic. Linux reports twice
++		// the requested size. With stock limits this yields 212992 bytes, which
++		// has been measured not to cause drops even with the network thread
++		// sharing a core with the sender.
++#if defined __linux__
++		ls.max_utp_receive_window = current.value() / 2;
++#else
++		ls.max_utp_receive_window = current.value() / 4 * 3;
++#endif
++	}
++	} // anonymous namespace
++
+ 	std::shared_ptr<listen_socket_t> session_impl::setup_listener(
+ 		listen_endpoint_t const& lep, error_code& ec)
+ 	{
+@@ -1964,7 +2007,7 @@ retry:
+ 		ret->device = lep.device;
+ 
+ 		error_code err;
+-		set_socket_buffer_size(ret->udp_sock->sock, m_settings, err);
++		set_udp_socket_buffer_size(*ret, m_settings, err);
+ 		if (err)
+ 		{
+ 			if (m_alerts.should_post<udp_error_alert>())
+@@ -6849,7 +6892,7 @@ retry:
+ 		for (auto const& l : m_listen_sockets)
+ 		{
+ 			error_code ec;
+-			set_socket_buffer_size(l->udp_sock->sock, m_settings, ec);
++			set_udp_socket_buffer_size(*l, m_settings, ec);
+ #ifndef TORRENT_DISABLE_LOGGING
+ 			if (ec && should_log())
+ 			{
+diff --git a/src/utp_stream.cpp b/src/utp_stream.cpp
+index 7acbc38e6..e65d2bd79 100644
+--- a/src/utp_stream.cpp
++++ b/src/utp_stream.cpp
+@@ -1767,9 +1767,15 @@ bool utp_socket_impl::send_pkt(int const flags)
+ 	}
+ 
+ 	h->timestamp_difference_microseconds = m_reply_micro;
+-	h->wnd_size = static_cast<std::uint32_t>(std::max(
+-		m_receive_buffer_capacity - m_buffered_incoming_bytes
+-		- m_receive_buffer_size, 0));
++	// advertising more than the kernel can queue for the shared UDP socket
++	// causes drops whenever the network thread is slow to drain it, which
++	// the sender interprets as congestion. Buffered bytes have already left
++	// the kernel, so they don't count against the cap. Enforcement of our
++	// window uses m_receive_buffer_capacity, so the cap may change at any time.
++	int window = m_receive_buffer_capacity - m_buffered_incoming_bytes - m_receive_buffer_size;
++	if (auto const s = m_sock.lock())
++		window = std::min(window, s->max_receive_window());
++	h->wnd_size = static_cast<std::uint32_t>(std::max(window, 0));
+ 	h->ack_nr = m_ack_nr;
+ 
+ 	// if this is a FIN packet, override the type

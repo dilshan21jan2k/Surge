@@ -1,0 +1,22 @@
+From 2af349bf785ae5fe57c94ed1779f3084c8f8754f Mon Sep 17 00:00:00 2001
+From: Hassan Raza <raihassanraza10@gmail.com>
+Date: Wed, 23 Dec 2026 11:16:15 +0500
+Subject: [PATCH 15/17] Fix null dereference changing socket buffer sizes
+ behind a proxy
+
+---
+ src/session_impl.cpp | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/src/session_impl.cpp b/src/session_impl.cpp
+index 2cbfb2d6a..d80961d27 100644
+--- a/src/session_impl.cpp
++++ b/src/session_impl.cpp
+@@ -6901,6 +6901,7 @@ retry:
+ 					, l->udp_sock->sock.local_port(), print_error(ec).c_str());
+ 			}
+ #endif
++			if (!l->sock) continue;
+ 			ec.clear();
+ 			set_socket_buffer_size(*l->sock, m_settings, ec);
+ #ifndef TORRENT_DISABLE_LOGGING

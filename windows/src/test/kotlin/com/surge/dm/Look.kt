@@ -1,0 +1,164 @@
+package com.surge.dm
+
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.unit.Density
+import com.surge.dm.data.*
+import com.surge.dm.engine.Updates
+import com.surge.dm.engine.*
+import com.surge.dm.engine.grab.*
+import com.surge.dm.platform.Context
+import com.surge.dm.ui.*
+import com.surge.dm.ui.theme.SurgeTheme
+import com.surge.dm.ui.theme.SystemLook
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
+import com.surge.dm.engine.youtube.YouTube
+import com.surge.dm.ui.components.scheme
+import org.jetbrains.skia.EncodedImageFormat
+import java.io.File
+
+/** Pictures of the screens with made-up downloads, to look at. Not a test: run with the names of the pictures. */
+object Look {
+    private const val MB = 1048576L
+    private const val GB = 1073741824L
+    private fun wave(peak: Float, n: Int = 60) = List(n) { i -> (peak * (0.72f + 0.2f * kotlin.math.sin(i / 5f) + 0.08f * kotlin.math.sin(i * 1.7f))).coerceAtLeast(0f) }
+
+    fun fill(dir: String) {
+        val now = System.currentTimeMillis()
+        fun item(id: Long, name: String, url: String, total: Long, done: Long, st: Status, speed: Long = 0, kind: Kind = Kind.HTTP, change: (DownloadItem) -> DownloadItem = { it }) = DownloadStore.add(change(DownloadItem(
+            id = id, kind = kind, url = url, fileName = name, dir = dir, threads = 8, createdAt = now - 3_600_000 * id, status = st, totalBytes = total, downloadedBytes = done, speed = speed, resumable = true,
+            startedAt = now - 600_000, completedAt = if (st == Status.COMPLETED) now - 86_400_000 * (id - 7) else 0, activeMs = 140_000, queueKey = id,
+        )))
+        item(1, "ubuntu-24.04.3-desktop-amd64.iso", "https://releases.ubuntu.com/24.04.3/ubuntu-24.04.3-desktop-amd64.iso", (5.9 * GB).toLong(), (3.6 * GB).toLong(), Status.DOWNLOADING, (18.4 * MB).toLong()) { it.copy(segments = List(8) { k -> val s = (5.9 * GB / 8).toLong(); Segment(k * s, (k + 1) * s - 1, (s * (0.35 + 0.08 * k)).toLong()) }) }
+        LiveStore.update(1) { Live(wave(18.4f * MB), List(8) { k -> val s = (5.9 * GB / 8).toLong(); ConnLive(k * s, (k + 1) * s - 1, if (k == 2) s else (s * (0.35 + 0.08 * k)).toLong(), if (k == 2) 0 else (2.4 * MB).toLong(), k != 2) }, 7, (21.2 * MB).toLong()) }
+        item(2, "Fedora-Workstation-Live-43-1.6.x86_64", "magnet:?xt=urn:btih:c9e15763f722f23e98a29decdfae341b98d53056&dn=Fedora", (2.7 * GB).toLong(), (0.9 * GB).toLong(), Status.DOWNLOADING, (6.1 * MB).toLong(), Kind.TORRENT) { it.copy(infoHash = "c9e15763f722f23e98a29decdfae341b98d53056", uploadedBytes = 41 * MB) }
+        LiveStore.update(2) { Live(wave(6.1f * MB), torrent = TorrentLive("Downloading", 34, 18, 34, 210_000, 2764, 1048576, BooleanArray(2764) { i -> i % 3 == 0 || i < 300 }, (900..960).toSet(), listOf("Fedora/Fedora-Workstation-Live-43-1.6.x86_64.iso" to (2.7 * GB).toLong(), "Fedora/CHECKSUM" to 2048L), longArrayOf((0.9 * GB).toLong(), 2048L), List(5) { k -> PeerLive("185.21.${40 + k}.${17 * k + 3}", listOf("qBittorrent 5.1.2", "Transmission 4.0.6", "", "libtorrent 2.0.11", "Deluge 2.2")[k], (1.6 * MB / (k + 1)).toLong(), 30_000L * k, 1f - k * 0.17f) }, 17.94f)) }
+        item(3, "", "https://www.youtube.com/watch?v=aqz-KE-bpKQ", 0, 0, Status.CONNECTING, kind = Kind.STREAM) { it.copy(fileName = "Big Buck Bunny.mp4", stream = StreamPick(false, "137", "140", "1080p", 0, 634.0, page = true, height = 1080)) }
+        item(4, "blender-5.0.1-windows-x64.msi", "https://download.blender.org/release/Blender5.0/blender-5.0.1-windows-x64.msi", 356 * MB, 121 * MB, Status.PAUSED)
+        item(5, "Holiday photos 2026.zip", "https://files.example.com/share/holiday.zip", 812 * MB, 640 * MB, Status.QUEUED) { it.copy(error = "The connection was lost", retryAt = now + 42_000, autoRetries = 2) }
+        item(6, "report-draft-7.pdf", "https://intranet.example.com/report-draft-7.pdf", 12 * MB, 0, Status.FAILED) { it.copy(error = "The server says this file doesn't exist any more (404)") }
+        item(7, "Sintel - Snow Fight.m4a", "https://open.spotify.com/track/x", (9.4 * MB).toLong(), (9.4 * MB).toLong(), Status.COMPLETED)
+        item(8, "Python-3.14.2-documentation.pdf", "https://docs.python.org/3/archives/python-3.14-docs-pdf-a4.zip", 14 * MB, 14 * MB, Status.COMPLETED)
+        item(9, "7z2501-x64.exe", "https://www.7-zip.org/a/7z2501-x64.exe", (1.6 * MB).toLong(), (1.6 * MB).toLong(), Status.COMPLETED)
+        item(10, "Sprite_Fright-1080p.mp4", "https://studio.blender.org/films/sprite-fright.mp4", 512 * MB, 512 * MB, Status.COMPLETED)
+    }
+
+    /** Where the mouse is, and whether it is held there. */
+    private class Mouse(val x: Float, val y: Float, val hold: Boolean)
+
+    private fun shot(name: String, out: File, w: Int, h: Int, frames: Int = 90, mouse: Mouse? = null, content: @androidx.compose.runtime.Composable () -> Unit) {
+        val x = System.getProperty("surge.scale")?.toFloatOrNull() ?: 1f // 2 for pictures to show
+        val scene = ImageComposeScene((w * x).toInt(), (h * x).toInt(), Density(x), content = content)
+        var t = 0L
+        repeat(frames) { scene.render(t).close(); t += 16_666_667; if (it % 10 == 0) Thread.sleep(12) }
+        mouse?.let { m ->
+            val at = androidx.compose.ui.geometry.Offset(m.x * x, m.y * x)
+            fun send(k: androidx.compose.ui.input.pointer.PointerEventType, down: Boolean) = scene.sendPointerEvent(k, at, buttons = androidx.compose.ui.input.pointer.PointerButtons(isPrimaryPressed = down), button = if (down) androidx.compose.ui.input.pointer.PointerButton.Primary else null, timeMillis = t / 1_000_000)
+            send(androidx.compose.ui.input.pointer.PointerEventType.Move, false); repeat(20) { scene.render(t).close(); t += 16_666_667 }
+            if (m.hold) { send(androidx.compose.ui.input.pointer.PointerEventType.Press, true); repeat(90) { scene.render(t).close(); t += 16_666_667; Thread.sleep(10) } }
+        }
+        val img = scene.render(t)
+        File(out, "$name.png").writeBytes(img.encodeToData(EncodedImageFormat.PNG)!!.bytes)
+        scene.close()
+        println("ok $name")
+    }
+
+    @JvmStatic fun main(a: Array<String>) {
+        val out = File(a[0]).apply { mkdirs() }
+        val want = a.drop(1)
+        val base = File(out, "home").apply { deleteRecursively() }
+        val ctx = Context(File(base, "data"), File(base, "cache"))
+        Prefs.init(ctx, File(base, "Downloads/Surge").apply { mkdirs() }.path)
+        DownloadStore.init(ctx)
+        App::class.java.getDeclaredField("ctx").apply { isAccessible = true }.set(null, ctx)
+        com.surge.dm.engine.youtube.YouTube.init(ctx); com.surge.dm.engine.youtube.Sites.init(ctx); Thumbs.init(ctx); Updates.init(ctx)
+        fill(Prefs.downloadDir.value)
+        SystemLook.setForTests(false, 0xCA5010, 0x2E7D5B)
+        fun window(name: String, w: Int = 1240, h: Int = 792, frames: Int = 90, mouse: Mouse? = null, before: () -> Unit = {}) {
+            if (want.isNotEmpty() && want.none { name.startsWith(it) }) return
+            Ui.resetForTests(); Prefs.theme.set(1); Prefs.colors.set("blue"); Prefs.sideOpen.set(true); Notifier.closeCopied()
+            before()
+            runCatching { shot(name, out, w, h, frames, mouse) { SurgeTheme { Surge(Frame()) } } }.onFailure { println("FAILED $name"); it.printStackTrace() }
+        }
+        window("a1-list"); window("a2-details") { Ui.details = 1 }; window("a3-torrent") { Ui.details = 2 }; window("a4-done", 1240, 1100) { Ui.details = 10 }
+        window("a5-narrow", 760, 560); window("a5-small", 640, 480); window("a5-full", 1920, 1032); window("a5-fulldetails", 1920, 1032) { Ui.details = 1 }; window("a5-half", 960, 1032) { Ui.details = 1 }; window("a5-rail", 1240, 792) { Prefs.sideOpen.set(false) }; window("a5-over", 940, 700) { Ui.sideOver = true }
+        window("a6-selected") { Ui.selected = setOf(4L, 5L) }; window("a7-dark") { Prefs.theme.set(2); Ui.details = 1 }; window("a8-accent") { Prefs.colors.set("windows"); Ui.details = 1 }
+        com.surge.dm.ui.theme.Colors.entries.filter { it.grey }.forEach { c -> window("g-${c.id}") { Prefs.colors.set(c.id); Ui.details = 1 }; window("gd-${c.id}") { Prefs.colors.set(c.id); Prefs.theme.set(2); Ui.details = 1 } }
+        window("gb-black") { Prefs.theme.set(2); Prefs.pureBlack.set(true); Ui.details = 1 }; Prefs.pureBlack.set(false)
+        window("a9-empty") { Ui.list(Type.ARCHIVES); Ui.query = "zzz" }
+        com.surge.dm.ui.Page.entries.forEach { p -> window("b-${p.name.lowercase()}") { Ui.openSettings(); Ui.page = p } }
+        window("bf-about", 1920, 1032) { Prefs.colors.set("slate"); Ui.openSettings(); Ui.page = com.surge.dm.ui.Page.ABOUT }; window("bf-look", 1920, 1032) { Prefs.colors.set("slate"); Ui.openSettings() }
+        window("bn-about", 760, 560) { Ui.openSettings(); Ui.page = com.surge.dm.ui.Page.ABOUT; Ui.inPage = true }; window("bf-rail", 1920, 1032) { Prefs.colors.set("slate"); Prefs.sideOpen.set(false); Ui.details = 1 }; window("bf-half", 1920, 1032) { Prefs.colors.set("slate"); Prefs.sideOpen.set(true); Ui.details = 1 }
+        // Pictures made for this, in /thumbs of the folder in surge.pictures: 10 and 10.big for the film, 7 and 7.big for the song, 11 and 11.big for a tall film.
+        System.getProperty("surge.pictures")?.let { from ->
+            File(from).copyRecursively(File(ctx.filesDir, "thumbs"), overwrite = true)
+            DownloadStore.add(DownloadStore.get(10)!!.copy(id = 11, fileName = "A walk along the pier at sunset.mp4", url = "https://www.tiktok.com/@x/video/1"))
+            fun slate(id: Long) { Prefs.colors.set("slate"); Ui.details = id }
+            window("h-film", 1920, 1032) { slate(10) }; window("h-song", 1920, 1032) { slate(7) }; window("h-tall", 1920, 1032) { slate(11) }; window("h-torrent", 1920, 1032) { slate(2) }
+            window("p-film", 1920, 1032, mouse = Mouse(1500f, 300f, false)) { slate(10) }; window("p-filmheld", 1920, 1032, mouse = Mouse(1500f, 300f, true)) { slate(10) }; window("p-tallheld", mouse = Mouse(800f, 200f, true)) { slate(11) }; window("p-song", mouse = Mouse(800f, 200f, false)) { slate(7) }; window("p-tinyheld", 700, 560, mouse = Mouse(150f, 200f, true)) { slate(7) }
+            window("hs-song") { slate(7) }; window("hs-narrow", 900, 700) { slate(7) }; window("hs-tiny", 700, 560) { slate(7) }; window("hs-film") { slate(10) }; window("hs-dark") { slate(7); Prefs.theme.set(2) }
+            DownloadStore.add(DownloadStore.get(7)!!.copy(id = 12, fileName = "Anna Lind, Marco Bellini, Yusuf Karaca, Sofia Almeida, Tom Hartley - Moonrise - From \u201CNight Ferry 2\u201D.mp3"))
+            listOf("7" to "12", "7.big" to "12.big").forEach { (f, t) -> File(ctx.filesDir, "thumbs").listFiles()!!.filter { it.nameWithoutExtension == f || it.name == f }.forEach { it.copyTo(File(it.parentFile, it.name.replaceFirst(f, t)), true) } }
+            window("hl-song", 1920, 1032) { slate(12) }; window("hl-small") { slate(12) }; window("hl-narrow", 900, 700) { slate(12) }; window("hl-tiny", 700, 560) { slate(12) }
+            DownloadStore.remove(12)
+            DownloadStore.remove(11)
+        }
+        // For Surge's page: only free films and open programs, whatever the rest of the pictures show.
+        if (want.any { it.startsWith("w-") }) {
+            DownloadStore.items.value.forEach { i ->
+                val (name, url) = when (i.id) {
+                    3L -> "Big Buck Bunny.mp4" to "https://studio.blender.org/films/big-buck-bunny/"; 4L -> "gutenberg-books-2026.zip" to "https://www.gutenberg.org/a.zip"
+                    6L -> "LibreOffice_26.2_Win_x86-64.msi" to "https://download.documentfoundation.org/a.msi"; 7L -> "Sintel - Snow Fight.m4a" to "https://studio.blender.org/films/sintel/"
+                    else -> i.fileName to i.url
+                }
+                DownloadStore.update(i.id) { it.copy(fileName = name, url = url) }
+                if (i.id == 5L) DownloadStore.update(5) { it.copy(fileName = "Apollo 11 mission photos.zip", url = "https://archive.org/a.zip") }
+                if (i.id == 6L) DownloadStore.update(6) { it.copy(status = Status.QUEUED, error = null, retryAt = 0, totalBytes = 348 * MB, downloadedBytes = 0) }
+            }
+            fun page(f: () -> Unit = {}) { Prefs.colors.set("slate"); Updates.setForTests(Updates.State.None); f() }
+            window("w-windows", 1480, 1012) { page() }; window("w-windows-details", 1360, 800) { page { Ui.details = 1 } }; window("w-windows-dark", 1360, 800) { page { Prefs.theme.set(2); Ui.details = 7 } }
+            window("w-windows-settings", 1360, 800) { page { Ui.openSettings() } }
+            window("w-windows-update", 1360, 800) { page { Updates.setForTests(Updates.State.Ready(Updates.News("1.0.7", "", 1, "", listOf("Reads two more sites", "Torrents with many files open faster")))); Ui.over = Over.Update } }
+        }
+        // A new version of Surge.
+        val news = Updates.News("1.0.7", "${Updates.PAGE}/releases/download/x", 91_000_000, "0".repeat(64), listOf("Videos from two more sites", "Torrents with many files open faster", "The list keeps its place after a download finishes"))
+        fun update(s: Updates.State) { Prefs.colors.set("slate"); Updates.setForTests(s) }
+        window("u-ready", 1920, 1032) { update(Updates.State.Ready(news)) }; window("u-ask", 1920, 1032) { update(Updates.State.Ready(news)); Ui.over = Over.Update }
+        window("u-rail") { update(Updates.State.Ready(news)); Prefs.sideOpen.set(false) }; window("u-dark") { update(Updates.State.Ready(news)); Prefs.theme.set(2) }
+        window("u-set", 1920, 1032) { update(Updates.State.Ready(news)); Ui.openSettings(); Ui.page = com.surge.dm.ui.Page.WINDOWS }
+        window("u-none", 1920, 1032) { update(Updates.State.None); Ui.openSettings(); Ui.page = com.surge.dm.ui.Page.WINDOWS }; window("u-load") { update(Updates.State.Loading(news, 0.42f)); Ui.openSettings(); Ui.page = com.surge.dm.ui.Page.WINDOWS }
+        window("u-creator", 1920, 1032) { update(Updates.State.None); Ui.openSettings(); Ui.page = com.surge.dm.ui.Page.ABOUT; Ui.over = Over.Creator }
+        window("u-crash", 1920, 1032) { update(Updates.State.None); Ui.over = Over.Crash(com.surge.dm.util.CrashLog.Report(System.currentTimeMillis(), "Surge crashed", "Surge 1.0.6 for Windows\njava.lang.IllegalStateException: example\n\tat com.surge.dm.engine.Example.run(Example.kt:12)")) }
+        update(Updates.State.None)
+        window("b-find") { Ui.openSettings(); Ui.find = "me" }; window("b-narrow", 760, 560) { Ui.openSettings() }; window("b-small", 640, 480) { Ui.openSettings() }; window("b-full", 1920, 1032) { Ui.openSettings() }; window("b-dark") { Prefs.theme.set(2); Ui.openSettings() }; window("b-grey", 1920, 1032) { Prefs.colors.set("graphite"); Ui.openSettings() }
+        window("c1-new") { Ui.over = Over.Add(AddRequest()) }; window("c2-torrent") { Ui.over = Over.Add(AddRequest("magnet:?xt=urn:btih:c9e15763f722f23e98a29decdfae341b98d53056&dn=Fedora-Workstation&tr=udp://a&tr=udp://b")) }
+        // YouTube's robot check, and a video that is private.
+        fun refused(why: String) { com.surge.dm.engine.youtube.YtDlp.command = { _, _ -> ProcessBuilder("python3", "-I", "-c", "import sys; sys.stderr.write('ERROR: [youtube] xbuwOIJ-WUI: $why'); sys.exit(1)") } }
+        window("cr-robot", 1920, 1032, 700) { refused("Sign in to confirm you are not a bot"); Prefs.colors.set(""); Ui.over = Over.Add(AddRequest("https://youtu.be/xbuwOIJ-WUI")) }
+        window("cr-private", 1920, 1032, 700) { refused("Private video"); Prefs.colors.set(""); Ui.over = Over.Add(AddRequest("https://youtu.be/xbuwOIJ-WUI")) }
+        com.surge.dm.engine.youtube.YtDlp.command = null
+        window("c3-many") { Ui.over = Over.Add(AddRequest(mode = AddMode.BATCH, links = "https://example.com/a.zip\nhttps://open.spotify.com/track/1\nhttps://example.com/c.zip")) }
+        fun page(name: String, grab: Grab) { if (want.isEmpty() || want.any { name.startsWith(it) }) shot(name, out, 700, 640) { SurgeTheme { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.background(scheme.surfaceContainerLow)) {
+            val choice = androidx.compose.runtime.remember { PageChoice().also { c -> grab.files.filter { !it.page }.drop(1).take(3).forEach { c.tick(it, true) } } }
+            androidx.compose.foundation.lazy.LazyColumn(androidx.compose.ui.Modifier.padding(20.dp)) { item { PageCard(grab, choice) }; pageFiles(grab, choice) }
+        } } } }
+        val sizes = listOf(1080 to 220, 720 to 120, 360 to 48).map { (h, mb) -> StreamPick(false, "$h", "a", "${h}p", mb * MB * 8 / 600, 600.0, page = true, height = h) }
+        page("c4-page", Grab("https://example.com/gallery", "Summer gallery", listOf(
+            GrabFile("https://example.com/film.m3u8", "Summer film", Category.VIDEO, qualities = sizes), GrabFile("https://example.com/a.zip", "All pictures.zip", Category.ARCHIVE, 412 * MB),
+            GrabFile("https://example.com/1.jpg", "beach at sunset with a very long name that goes on and on.jpg", Category.IMAGE, 4 * MB), GrabFile("https://example.com/2.jpg", "hills.jpg", Category.IMAGE, 3 * MB), GrabFile("https://example.com/s.mp3", "waves.mp3", Category.MUSIC, 9 * MB)), busy = false, notes = listOf("One video on this page is protected and can't be saved.")))
+        page("c5-songs", Grab("https://open.spotify.com/album/x", "Evening by the Lake · 8 tracks", List(8) { GrabFile("https://open.spotify.com/track/$it", "Song number ${it + 1}", Category.MUSIC, qualities = YouTube.songs(214.0), ofList = true) }, busy = false))
+        window("d1-delete") { Ui.over = Over.Delete(setOf(1, 2)) }; window("d2-power") { Ui.leaving = true }; window("d3-privacy") { Ui.over = Over.Privacy }; window("d4-licenses") { Ui.over = Over.Licenses }; window("d5-creator") { Ui.over = Over.Creator }
+        window("d6-again") { Ui.over = Over.Again(4) }; window("d7-snack") { Notifier.say("Download started") }
+        window("d8-crash") { Ui.over = Over.Crash(com.surge.dm.util.CrashLog.Report(System.currentTimeMillis(), "Surge crashed", "Surge 1.0.0\njava.lang.IllegalStateException: example\n" + "  at com.surge.dm.Example.run(Example.kt:12)\n".repeat(30))) }
+        if (want.isEmpty() || want.any { it == "e" }) {
+            val i = DownloadStore.get(10)!!
+            shot("e-pops", out, 420, 700) { SurgeTheme { Popups(listOf(
+                Notice("Copied link", "LibreOffice_25.8.4_Win_x86-64.msi", "download.documentfoundation.org", link = CopiedLink("https://x/y.msi", "y.msi", Category.APP), actions = listOf("Download" to NoticeAction.DOWNLOAD_COPIED, "Options" to NoticeAction.COPIED_OPTIONS)),
+                Notice("Download finished", i.fileName, "512 MB · studio.blender.org", i, actions = listOf("Open" to NoticeAction.OPEN_FILE, "Show in folder" to NoticeAction.SHOW_IN_FOLDER)),
+                Notice("Surge", "Downloading", "debian-13.2.0-amd64-netinst.iso"),
+            ), null) } }
+        }
+        Runtime.getRuntime().halt(0)
+    }
+}

@@ -1,0 +1,24 @@
+From b1682abdc9feb4fecb55387e3856fc25ca368e1b Mon Sep 17 00:00:00 2001
+From: Arvid Norberg <arvid@libtorrent.org>
+Date: Sun, 20 Dec 2026 03:11:54 +0100
+Subject: [PATCH 04/17] fix bug in uTP selective ACK
+
+---
+ src/utp_stream.cpp | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/src/utp_stream.cpp b/src/utp_stream.cpp
+index 944e86241..d5724d58b 100644
+--- a/src/utp_stream.cpp
++++ b/src/utp_stream.cpp
+@@ -2768,7 +2768,9 @@ bool utp_socket_impl::incoming_packet(span<char const> b
+ 			case utp_sack: // selective ACKs
+ 			{
+ 				std::uint32_t rtt;
+-				std::tie(rtt, acked_bytes) = parse_sack(ph->ack_nr, ptr, len, receive_time);
++				int sack_bytes;
++				std::tie(rtt, sack_bytes) = parse_sack(ph->ack_nr, ptr, len, receive_time);
++				acked_bytes += sack_bytes;
+ 				min_rtt = std::min(min_rtt, rtt);
+ 				break;
+ 			}

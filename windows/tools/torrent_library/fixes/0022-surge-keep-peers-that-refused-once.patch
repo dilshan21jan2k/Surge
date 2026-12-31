@@ -1,0 +1,24 @@
+Surge's own change, not from libtorrent.
+
+Keep peers that refused a connection in the saved state, as second choice. Those who still hold the connection from
+before a restart refuse the new one. Left out, they were gone for good, and after a few restarts nobody was left.
+
+--- a/src/torrent.cpp	2026-12-29 15:19:19.342247716 +0000
++++ b/src/torrent.cpp	2026-12-29 15:19:19.417120424 +0000
+@@ -7813,13 +7813,12 @@
+ 				// been banned, don't save it.
+ 				if (!p->connectable) continue;
+ 
+-				// don't save peers that don't work
+-				if (int(p->failcount) > 0) continue;
+-
+ 				// don't save peers that appear to send corrupt data
+ 				if (int(p->trust_points) < 0) continue;
+ 
+-				if (p->last_connected == 0)
++				// a peer that didn't work this time may do so next time. Right after
++				// a restart many refuse, as they still hold the old connection
++				if (p->last_connected == 0 || int(p->failcount) > 0)
+ 				{
+ 					// we haven't connected to this peer. It might still
+ 					// be useful to save it, but only save it if we

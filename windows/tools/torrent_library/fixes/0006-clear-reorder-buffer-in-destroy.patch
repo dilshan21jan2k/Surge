@@ -1,0 +1,29 @@
+From 11d560cb81c46059f017f9158a28c160f45d74f7 Mon Sep 17 00:00:00 2001
+From: Arvid Norberg <arvid@libtorrent.org>
+Date: Thu, 24 Dec 2026 17:18:42 +0100
+Subject: [PATCH 06/17] clear reorder buffer in destroy()
+
+---
+ src/utp_stream.cpp | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+
+diff --git a/src/utp_stream.cpp b/src/utp_stream.cpp
+index 23360a03d..3e16a6faf 100644
+--- a/src/utp_stream.cpp
++++ b/src/utp_stream.cpp
+@@ -958,6 +958,15 @@ bool utp_socket_impl::destroy()
+ 	m_receive_buffer.clear();
+ 	m_receive_buffer_size = 0;
+ 
++	for (std::uint16_t i = std::uint16_t(m_inbuf.cursor()),
++					   end((m_inbuf.cursor() + m_inbuf.capacity()) & ACK_MASK);
++		 i != end;
++		 i = (i + 1) & ACK_MASK)
++	{
++		release_packet(m_inbuf.remove(i));
++	}
++	m_buffered_incoming_bytes = 0;
++
+ 	if ((state() == state_t::error_wait
+ 		|| state() == state_t::none
+ 		|| state() == state_t::syn_sent) && cancelled)

@@ -15,7 +15,8 @@ Windows 10 and 11 (64-bit) · Android 10 and newer
 
 [Windows](#surge-for-windows) · [Android](#surge-for-android) · [All versions](https://github.com/dilshan21jan2k/Surge/releases) · [What's new](CHANGELOG.md)
 
-<img src="docs/pictures/windows.png" alt="Surge for Windows: the list of downloads, and one of them with its details">
+<!-- The pictures are put together by tools/page_pictures.py -->
+<img src="docs/pictures/top.png" width="100%" alt="Surge for Windows, with the list of downloads and the details of one of them, and beside it Surge for Android">
 
 </div>
 
@@ -45,7 +46,6 @@ Windows 10 and 11 (64-bit) · Android 10 and newer
 
 ## Surge for Windows
 
-<!-- These pictures are put together by tools/page_pictures.py -->
 <p>
 <picture>
   <source media="(max-width: 700px)" srcset="docs/pictures/windows-all-phone.png">

@@ -17,7 +17,7 @@ jobs:
       run:
         shell: bash # stops at the first thing that fails, also inside a pipe
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       # The finished file and a note on what it is: {"system": "windows", "version": "1.0.6", "file": "SurgeSetup.exe", "sha256": "..."}
       - name: Get the file that is ready

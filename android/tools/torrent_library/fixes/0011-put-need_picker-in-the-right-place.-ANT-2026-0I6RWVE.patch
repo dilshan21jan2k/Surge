@@ -1,0 +1,41 @@
+From bb0bbf52c98c8e24cc00c116aaaf5aee956f452b Mon Sep 17 00:00:00 2001
+From: Arvid Norberg <arvid@libtorrent.org>
+Date: Mon, 21 Dec 2026 14:30:28 +0100
+Subject: [PATCH 11/17] put need_picker() in the right place. ANT-2026-0I6RWVE5
+
+---
+ src/torrent.cpp | 7 +++++--
+ 1 file changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/src/torrent.cpp b/src/torrent.cpp
+index 5b90b9123..39643fa20 100644
+--- a/src/torrent.cpp
++++ b/src/torrent.cpp
+@@ -1237,6 +1237,9 @@ aux::vector<download_priority_t, piece_index_t> file_to_piece_prio(
+ 		m_hash_picker.reset();
+ 		m_file_progress.clear();
+ 		set_have_all(false);
++#ifndef TORRENT_DISABLE_STREAMING
++		clear_time_critical();
++#endif
+ 		update_gauge();
+ 		pause();
+ 	}
+@@ -5767,6 +5770,8 @@ namespace {
+ 			post(m_ses.get_context(), [self] { self->wrap(&torrent::cancel_non_critical); });
+ 		}
+ 
++		need_picker();
++
+ 		for (auto i = m_time_critical_pieces.begin()
+ 			, end(m_time_critical_pieces.end()); i != end; ++i)
+ 		{
+@@ -5797,8 +5802,6 @@ namespace {
+ 			return;
+ 		}
+ 
+-		need_picker();
+-
+ 		time_critical_piece p;
+ 		p.first_requested = min_time();
+ 		p.last_requested = min_time();

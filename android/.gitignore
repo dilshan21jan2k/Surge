@@ -1,0 +1,7 @@
+# The key that signs Surge stays with its creator (see app/build.gradle.kts)
+signing.properties
+keystore/
+*.apk
+
+# Big, and only needed to read crashes in native code: tools/torrent_library.sh makes them
+tools/torrent_library/symbols/

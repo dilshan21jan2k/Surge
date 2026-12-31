@@ -1,0 +1,53 @@
+From 34a6ed3b5f6c82d5c6b36f0b78abbd8f8c2813c6 Mon Sep 17 00:00:00 2001
+From: Arvid Norberg <arvid@libtorrent.org>
+Date: Thu, 24 Dec 2026 16:38:57 +0100
+Subject: [PATCH 05/17] no need to use the uTP read buffer after shutdown.
+ ANT-2026-1O14IX8A
+
+---
+ src/utp_stream.cpp | 18 ++++++++++++++++++
+ 1 file changed, 18 insertions(+)
+
+diff --git a/src/utp_stream.cpp b/src/utp_stream.cpp
+index d5724d58b..23360a03d 100644
+--- a/src/utp_stream.cpp
++++ b/src/utp_stream.cpp
+@@ -953,6 +953,11 @@ bool utp_socket_impl::destroy()
+ 	m_write_buffer.clear();
+ 	m_write_buffer_size = 0;
+ 
++	for (auto& p : m_receive_buffer)
++		release_packet(std::move(p));
++	m_receive_buffer.clear();
++	m_receive_buffer_size = 0;
++
+ 	if ((state() == state_t::error_wait
+ 		|| state() == state_t::none
+ 		|| state() == state_t::syn_sent) && cancelled)
+@@ -2228,6 +2233,14 @@ void utp_socket_impl::incoming(std::uint8_t const* buf, int size, packet_ptr p
+ 	TORRENT_ASSERT(!p || p->size - p->header_size == size);
+ 	TORRENT_ASSERT(!p || !buf);
+ 
++	// nobody will ever read it. The data is still ACKed, to let the remote
++	// complete the shutdown
++	if (m_userdata == nullptr)
++	{
++		release_packet(std::move(p));
++		return;
++	}
++
+ 	while (!m_read_buffer.empty())
+ 	{
+ 		UTP_LOGV("%8p: incoming: have user buffer (%d)\n", static_cast<void*>(this), m_read_buffer_size);
+@@ -2422,6 +2435,11 @@ bool utp_socket_impl::consume_incoming_data(
+ 			return true;
+ 		}
+ 
++		// nobody will read it. Not storing it means it won't be SACKed, so
++		// the remote will resend it and we drop it in order instead
++		if (m_userdata == nullptr)
++			return false;
++
+ 		// we don't need to save the packet header, just the payload
+ 		packet_ptr p = acquire_packet(payload_size);
+ 		p->size = std::uint16_t(payload_size);

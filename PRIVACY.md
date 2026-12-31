@@ -12,6 +12,6 @@ This is everything Surge connects to:
 | Spotify and YouTube Music | For a Spotify link: to learn the song's name, and to find that song | When you add such a link |
 | GitHub | To see if there is a newer Surge, and a newer yt-dlp (the part that reads the pages of video and music sites) | Once a day |
 
-Copied links are looked at on your device only, and nothing is kept unless you choose *Download*. You can switch that off in the settings.
+On Windows, Surge can offer to download a link you copied. Copied links are looked at on your device only, and nothing is kept unless you choose *Download*. You can switch that off in the settings. On Android, Surge only sees what you share with it or paste into it.
 
-**Reports.** When you report a problem, Surge opens a form on GitHub and fills in its version, your version of the system and the message of the fault. Links, file names, folders and addresses are taken out first. You see everything before it is sent, nothing is sent until you press the button there, and everybody can read it afterwards.
+**Reports.** When you report a problem, Surge opens a form on GitHub and fills in its version, your version of the system (on Android also the model of your phone) and the message of the fault. Links, file names, folders and addresses are taken out first. You see everything before it is sent, nothing is sent until you press the button there, and everybody can read it afterwards.

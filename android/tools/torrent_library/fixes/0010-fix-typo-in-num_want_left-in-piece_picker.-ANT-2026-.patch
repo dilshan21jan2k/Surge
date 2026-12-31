@@ -1,0 +1,23 @@
+From c4d6aeb1f293cf9dc90f70377f8c69cda2334e7d Mon Sep 17 00:00:00 2001
+From: Arvid Norberg <arvid@libtorrent.org>
+Date: Fri, 18 Dec 2026 22:37:37 +0100
+Subject: [PATCH 10/17] fix typo in num_want_left() in piece_picker.
+ ANT-2026-2GBSIP75
+
+---
+ include/libtorrent/aux_/piece_picker.hpp | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/include/libtorrent/aux_/piece_picker.hpp b/include/libtorrent/aux_/piece_picker.hpp
+index b78ae228c..f340d1ddc 100644
+--- a/include/libtorrent/aux_/piece_picker.hpp
++++ b/include/libtorrent/aux_/piece_picker.hpp
+@@ -492,7 +492,7 @@ namespace libtorrent::aux {
+ 		bool is_seeding() const { return m_num_have == num_pieces(); }
+ 
+ 		// the number of pieces we want and don't have
+-		int num_want_left() const { return num_pieces() - m_num_have - m_num_filtered + m_num_have_filtered; }
++		int num_want_left() const { return num_pieces() - m_num_have - m_num_filtered; }
+ 
+ #if TORRENT_USE_INVARIANT_CHECKS
+ 		void check_piece_state() const;

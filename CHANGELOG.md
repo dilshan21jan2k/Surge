@@ -1,5 +1,9 @@
 # What's new
 
+## Android 1.0.29
+- Surge updates itself: new versions are fetched in the background, and one tap installs them. Your downloads go on afterwards.
+- "Report a problem" and "Suggest an idea" open a form on Surge's page, already filled in.
+
 ## Windows 1.0.6
 - Surge updates itself: new versions are fetched in the background, and "Restart to update" installs them. Your downloads go on afterwards.
 - "Report a problem" and "Suggest an idea" open a form on Surge's page, already filled in.

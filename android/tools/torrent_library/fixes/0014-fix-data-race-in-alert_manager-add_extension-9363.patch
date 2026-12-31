@@ -1,0 +1,33 @@
+From 3788c02cba148ddb3fec8526730728ab00417639 Mon Sep 17 00:00:00 2001
+From: ismail ramzi <ismail@bugqore.com>
+Date: Thu, 17 Dec 2026 15:31:46 +0530
+Subject: [PATCH 14/17] fix data race in alert_manager::add_extension (#9363)
+
+* fix data race in alert_manager::add_extension
+
+* cover the add_extension race without sleeping in the test
+
+* drop the contrived add_extension race test
+
+---------
+
+Co-authored-by: Arvid Norberg <arvid@libtorrent.org>
+---
+ src/alert_manager.cpp | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/src/alert_manager.cpp b/src/alert_manager.cpp
+index 369e31e54..e5f57d4b5 100644
+--- a/src/alert_manager.cpp
++++ b/src/alert_manager.cpp
+@@ -75,6 +75,10 @@ namespace libtorrent::aux {
+ #ifndef TORRENT_DISABLE_EXTENSIONS
+ 	void alert_manager::add_extension(std::shared_ptr<plugin> ext)
+ 	{
++		// maybe_notify() walks m_ses_extensions with m_mutex held, and it does
++		// so on whichever thread posted or popped the alert, not just on the
++		// thread adding the plugin
++		std::lock_guard<std::recursive_mutex> lock(m_mutex);
+ 		m_ses_extensions.push_back(std::move(ext));
+ 	}
+ #endif

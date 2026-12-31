@@ -1,0 +1,17 @@
+Surge's own change, not from libtorrent.
+
+Make the setting max_failcount apply to new torrents too. They always gave up on somebody after 3 failed attempts,
+so after some minutes without internet nobody was left to connect to.
+
+--- a/src/torrent.cpp
++++ b/src/torrent.cpp
+@@ -1115,6 +1115,9 @@
+ 	{
+ 		if (m_peer_list) return;
+ 		m_peer_list = std::make_unique<peer_list>(m_ses.get_peer_allocator());
++		// the setting is only announced to torrents that exist when it changes
++		torrent_state st = get_peer_list_state();
++		m_peer_list->set_max_failcount(&st);
+ 	}
+ 
+ 	void torrent::handle_exception()

@@ -1,0 +1,12 @@
+{
+  "android": {
+    "version": "1.0.29",
+    "url": "https://github.com/dilshan21jan2k/Surge/releases/download/android-1.0.29/Surge.apk",
+    "size": 31446454,
+    "sha256": "a7c01c692e87c5170e23a1454894f56edc4c5f7f44ad1f487fb4770053c62093",
+    "notes": [
+      "Surge updates itself: new versions are fetched in the background, and one tap installs them. Your downloads go on afterwards.",
+      "\"Report a problem\" and \"Suggest an idea\" open a form on Surge's page, already filled in."
+    ]
+  }
+}

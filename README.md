@@ -37,7 +37,8 @@ Windows 10 and 11 (64-bit) · [All versions](https://github.com/dilshan21jan2k/S
 
 **Made for the system it runs on**
 - Material You colors, light and dark, or the colors of your wallpaper.
-- Offers to download a link you copied. You can switch that off.
+- On Windows, Surge offers to download a link you copied (you can switch that off). On Android, you share a link with Surge from any app.
+- On Android, downloads go on with the screen off.
 - Updates itself: new versions are fetched in the background, and installed when you say so.
 
 <div align="center">
@@ -49,7 +50,15 @@ Windows 10 and 11 (64-bit) · [All versions](https://github.com/dilshan21jan2k/S
 
 </div>
 
-<!-- ANDROID -->
+<div align="center">
+
+<img src="docs/pictures/android-list.png" width="24%" alt="Surge for Android: the list of downloads">
+<img src="docs/pictures/android-details.png" width="24%" alt="A download with its speed and details">
+<img src="docs/pictures/android-video.png" width="24%" alt="Choosing the quality of a video">
+<img src="docs/pictures/android-dark.png" width="24%" alt="Surge in dark, with a new version ready">
+
+</div>
+
 ## Install
 
 ### Windows
@@ -71,7 +80,7 @@ Get-FileHash .\SurgeSetup.exe
 
 ## Found a problem? Have an idea?
 
-- **[Report a problem](https://github.com/dilshan21jan2k/Surge/issues/new?template=problem.yml)**. The easiest way is inside Surge: right-click a failed download and choose *Report problem*, or open *Settings → About → Creator*. The form is filled in for you, without links, file names or folders.
+- **[Report a problem](https://github.com/dilshan21jan2k/Surge/issues/new?template=problem.yml)**. The easiest way is inside Surge: right-click a failed download (on Android: open it and tap ⋮) and choose *Report problem*, or open *Settings → About → Creator*. The form is filled in for you, without links, file names or folders.
 - **[Suggest an idea](https://github.com/dilshan21jan2k/Surge/issues/new?template=idea.yml)**
 
 You need a free GitHub account for that, and everybody can read what you write. Please leave out private links and passwords.
@@ -86,6 +95,8 @@ Surge is a tool. Only download what you are allowed to: your own files, free and
 
 ## Build it yourself
 
+### Windows
+
 You need Java 21 and Gradle 8.14, on Windows or Linux.
 
 ```sh
@@ -96,7 +107,21 @@ gradle test     # runs the tests
 
 [`windows/tools/windows_package.sh`](windows/tools/windows_package.sh) makes the installer. It runs on Linux and says at its top what it needs.
 
-The app is written in Kotlin with Compose. The parts in C and C++ are in [`windows/native`](windows/native) and [`windows/tools`](windows/tools), with the scripts that build them.
+### Android
+
+You need Java 17 or newer and the [Android SDK](https://developer.android.com/studio) (`ANDROID_HOME` says where it is), or simply open the folder in Android Studio.
+
+```sh
+cd android
+./gradlew assembleDebug    # the app: app/build/outputs/apk/debug
+./gradlew test             # runs the tests (on Linux, with Python 3 and ffmpeg)
+```
+
+An app you built yourself is signed with your own key, so it can't take the place of one from this page: remove that one first. The scripts that build the compiled parts are in [`android/tools`](android/tools).
+
+### What it is made of
+
+Both apps are written in Kotlin with Compose. For Windows, the parts in C and C++ are in [`windows/native`](windows/native) and [`windows/tools`](windows/tools), with the scripts that build them.
 
 ## License
 

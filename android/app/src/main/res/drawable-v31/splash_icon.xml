@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Opening animation: the arrow drops into the circle, lands on the tray with a small bounce,
+  and the tray line stretches out from the middle. About 0.65 s.
+-->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector android:width="108dp" android:height="108dp"
+            android:viewportWidth="108" android:viewportHeight="108">
+            <group android:name="root">
+                <clip-path android:pathData="M54,18 A36,36 0 1,1 54,90 A36,36 0 1,1 54,18 Z" />
+                <group android:scaleX="0.125" android:scaleY="0.125" android:translateX="22" android:translateY="23.4375">
+                    <group android:name="arrow" android:pivotX="256" android:pivotY="335" android:translateY="-170">
+                        <path android:name="arrowPath" android:fillColor="@color/splash_glyph" android:fillAlpha="0"
+                            android:pathData="M210,63 H302 A18,18 0 0 1 320,81 V190 H352 C376,190 388,210 371,225 L268,328 C261,335 251,335 244,328 L141,225 C124,210 136,190 160,190 H192 V81 A18,18 0 0 1 210,63 Z" />
+                    </group>
+                    <group android:name="tray" android:pivotX="256" android:pivotY="404.5" android:scaleX="0">
+                        <path android:fillColor="@color/splash_glyph"
+                            android:pathData="M128.5,383 H383.5 A21.5,21.5 0 0 1 383.5,426 H128.5 A21.5,21.5 0 0 1 128.5,383 Z" />
+                    </group>
+                </group>
+            </group>
+        </vector>
+    </aapt:attr>
+
+    <!-- The arrow falls (speeding up like gravity), overshoots a little into the tray, and settles. -->
+    <target android:name="arrow">
+        <aapt:attr name="android:animation">
+            <set android:ordering="together">
+                <set android:ordering="sequentially">
+                    <objectAnimator android:propertyName="translateY" android:valueFrom="-170" android:valueTo="22"
+                        android:duration="340" android:interpolator="@android:interpolator/accelerate_quad" android:valueType="floatType" />
+                    <objectAnimator android:propertyName="translateY" android:valueFrom="22" android:valueTo="-8"
+                        android:duration="140" android:interpolator="@android:interpolator/decelerate_quad" android:valueType="floatType" />
+                    <objectAnimator android:propertyName="translateY" android:valueFrom="-8" android:valueTo="0"
+                        android:duration="140" android:interpolator="@android:interpolator/accelerate_decelerate" android:valueType="floatType" />
+                </set>
+                <!-- A soft squash on landing. -->
+                <set android:ordering="sequentially">
+                    <objectAnimator android:propertyName="scaleY" android:valueFrom="1" android:valueTo="1"
+                        android:duration="320" android:valueType="floatType" />
+                    <objectAnimator android:propertyName="scaleY" android:valueFrom="1" android:valueTo="0.9"
+                        android:duration="70" android:interpolator="@android:interpolator/decelerate_quad" android:valueType="floatType" />
+                    <objectAnimator android:propertyName="scaleY" android:valueFrom="0.9" android:valueTo="1"
+                        android:duration="180" android:interpolator="@android:interpolator/overshoot" android:valueType="floatType" />
+                </set>
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="arrowPath">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="fillAlpha" android:valueFrom="0" android:valueTo="1"
+                android:duration="180" android:interpolator="@android:interpolator/decelerate_quad" android:valueType="floatType" />
+        </aapt:attr>
+    </target>
+
+    <!-- The tray stretches out from the middle as the arrow arrives. -->
+    <target android:name="tray">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="scaleX" android:valueFrom="0" android:valueTo="1"
+                android:startOffset="240" android:duration="360" android:interpolator="@android:interpolator/overshoot" android:valueType="floatType" />
+        </aapt:attr>
+    </target>
+</animated-vector>

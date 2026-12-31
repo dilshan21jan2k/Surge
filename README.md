@@ -11,7 +11,9 @@ Files, torrents, videos and music in one list. No ads, no accounts, no tracking.
 &nbsp;
 <a href="https://github.com/dilshan21jan2k/Surge/releases/latest/download/Surge.apk"><img src="docs/pictures/get-android.png" height="56" alt="Download for Android"></a>
 
-Windows 10 and 11 (64-bit) · Android 10 and newer · [All versions](https://github.com/dilshan21jan2k/Surge/releases) · [What's new](CHANGELOG.md)
+Windows 10 and 11 (64-bit) · Android 10 and newer
+
+[Windows](#surge-for-windows) · [Android](#surge-for-android) · [All versions](https://github.com/dilshan21jan2k/Surge/releases) · [What's new](CHANGELOG.md)
 
 <img src="docs/pictures/windows.png" alt="Surge for Windows: the list of downloads, and one of them with its details">
 
@@ -23,7 +25,7 @@ Windows 10 and 11 (64-bit) · Android 10 and newer · [All versions](https://git
 - Splits a file into parts and fetches them over several connections at once.
 - Goes on where it stopped: after a lost connection, a restart or a crash. Surge never starts a download over without asking.
 - Tries again by itself when a server is busy or the network is gone.
-- Queue, speed limit, and a schedule that starts and stops downloads and can shut the computer down afterwards.
+- Has a queue, a speed limit, and a schedule that starts and stops downloads.
 
 **Torrents**
 - Magnet links and `.torrent` files, with a choice of the files inside.
@@ -35,57 +37,76 @@ Windows 10 and 11 (64-bit) · Android 10 and newer · [All versions](https://git
 - Songs get their title, artist and cover.
 - Keeps the full-size preview picture too, if you want it.
 
-**Made for the system it runs on**
-- Material You colors, light and dark, or the colors of your wallpaper.
-- On Windows, Surge offers to download a link you copied (you can switch that off). On Android, you share a link with Surge from any app.
-- On Android, downloads go on with the screen off.
+**Colors and updates**
+- Material You, light or dark, in the colors of your wallpaper if you like.
 - Updates itself: new versions are fetched in the background, and installed when you say so.
 
-<div align="center">
+---
 
-<img src="docs/pictures/windows-list.png" width="49%" alt="The list of downloads">
-<img src="docs/pictures/windows-settings.png" width="49%" alt="Settings">
-<img src="docs/pictures/windows-dark.png" width="49%" alt="Surge in dark">
-<img src="docs/pictures/windows-update.png" width="49%" alt="A new version is ready">
+## Surge for Windows
 
-</div>
+<!-- These pictures are put together by tools/page_pictures.py -->
+<p>
+<picture>
+  <source media="(max-width: 700px)" srcset="docs/pictures/windows-all-phone.png">
+  <img src="docs/pictures/windows-all.png" width="100%" alt="Surge for Windows: the list of downloads, the settings for its colors, the dark look, and a new version that is ready">
+</picture>
+</p>
 
-<div align="center">
+- Offers to download a link you copied. You can switch that off.
+- Magnet links and `.torrent` files open in Surge with a click.
+- Keeps the computer awake while something downloads, and can turn it off after the last download.
 
-<img src="docs/pictures/android-list.png" width="24%" alt="Surge for Android: the list of downloads">
-<img src="docs/pictures/android-details.png" width="24%" alt="A download with its speed and details">
-<img src="docs/pictures/android-video.png" width="24%" alt="Choosing the quality of a video">
-<img src="docs/pictures/android-dark.png" width="24%" alt="Surge in dark, with a new version ready">
-
-</div>
-
-## Install
-
-### Windows
+### Install on Windows
 
 1. Download **[SurgeSetup.exe](https://github.com/dilshan21jan2k/Surge/releases/latest/download/SurgeSetup.exe)** and open it. It installs for your account only and needs no administrator.
 2. Windows may show *"Windows protected your PC"*, because Surge isn't signed with a paid certificate. If you downloaded it from this page, choose **More info**, then **Run anyway**.
 
-### Android
+<details>
+<summary>Is it the real file?</summary>
+<br>
 
-1. On your phone, download **[Surge.apk](https://github.com/dilshan21jan2k/Surge/releases/latest/download/Surge.apk)** and open it. It runs on Android 10 and newer.
-2. Android asks whether your browser may install apps, because Surge doesn't come from a store. Allow it, go back, and choose **Install**. Play Protect may add that it doesn't know the app.
-
-Later versions come from inside Surge: it tells you when one is ready.
-
-### Is it the real file?
-
-Every release lists the SHA-256 of its files. On Windows, compare it with:
+Every [release](https://github.com/dilshan21jan2k/Surge/releases/latest) lists the SHA-256 of its files. Compare it with:
 
 ```powershell
 Get-FileHash .\SurgeSetup.exe
 ```
 
-`Surge.apk` is always signed with the same key, and Android refuses an update that isn't. The SHA-256 of its certificate:
+</details>
+
+---
+
+## Surge for Android
+
+<p>
+<picture>
+  <source media="(max-width: 700px)" srcset="docs/pictures/android-all-phone.png">
+  <img src="docs/pictures/android-all.png" width="100%" alt="Surge for Android: the list of downloads, a download with its speed, the choice of a video's quality, and a new version that is ready">
+</picture>
+</p>
+
+- Share a link with Surge from any app, and it shows what can be saved.
+- Downloads go on with the screen off, all night if they have to.
+- Can wait for Wi-Fi, so that nothing uses up your mobile data.
+
+### Install on Android
+
+1. On your phone, download **[Surge.apk](https://github.com/dilshan21jan2k/Surge/releases/latest/download/Surge.apk)** and open it.
+2. Android asks whether your browser may install apps, because Surge doesn't come from a store. Allow it, go back, and choose **Install**. Play Protect may add that it doesn't know the app.
+
+<details>
+<summary>Is it the real file?</summary>
+<br>
+
+Every [release](https://github.com/dilshan21jan2k/Surge/releases/latest) lists the SHA-256 of its files. `Surge.apk` is also always signed with the same key, and Android refuses an update that isn't. The SHA-256 of its certificate:
 
 ```
 d2393b40757c60205cc2752e71dee94a2935710cb9497815705119db1eb6d452
 ```
+
+</details>
+
+---
 
 ## Found a problem? Have an idea?
 
@@ -104,7 +125,11 @@ Surge is a tool. Only download what you are allowed to: your own files, free and
 
 ## Build it yourself
 
-### Windows
+Both apps are written in Kotlin with Compose. For Windows, the parts in C and C++ are in [`windows/native`](windows/native) and [`windows/tools`](windows/tools), with the scripts that build them.
+
+<details>
+<summary><b>Windows</b></summary>
+<br>
 
 You need Java 21 and Gradle 8.14, on Windows or Linux.
 
@@ -116,7 +141,11 @@ gradle test     # runs the tests
 
 [`windows/tools/windows_package.sh`](windows/tools/windows_package.sh) makes the installer. It runs on Linux and says at its top what it needs.
 
-### Android
+</details>
+
+<details>
+<summary><b>Android</b></summary>
+<br>
 
 You need Java 17 or newer and the [Android SDK](https://developer.android.com/studio) (`ANDROID_HOME` says where it is), or simply open the folder in Android Studio.
 
@@ -128,9 +157,7 @@ cd android
 
 An app you built yourself is signed with your own key, so it can't take the place of one from this page: remove that one first. The scripts that build the compiled parts are in [`android/tools`](android/tools).
 
-### What it is made of
-
-Both apps are written in Kotlin with Compose. For Windows, the parts in C and C++ are in [`windows/native`](windows/native) and [`windows/tools`](windows/tools), with the scripts that build them.
+</details>
 
 ## License
 

@@ -358,6 +358,7 @@ class Hub(file: File, private val host: LinkHost, private val port: Int = PORT) 
                 when {
                     m == null -> transfers.onData(s, f.number, f.place, w.buffer, f.length)
                     m.type == "ping" -> Unit
+                    m.type == "name" -> book.change(s.device) { d -> if (d.named) d else d.copy(name = cleanName(m.optString("name", d.name))) }
                     m.type == "bye" -> { if (m.optString("why") == UNKNOWN) gone(s.device); break }
                     else -> transfers.onMessage(s, m)
                 }
@@ -489,6 +490,12 @@ class Hub(file: File, private val host: LinkHost, private val port: Int = PORT) 
         }
     }
 
+    /** This device has another name now. Who is connected is told, the others hear it when they come. */
+    fun nameChanged() {
+        sessions.values.forEach { s -> workers.execute { synchronized(s) { runCatching { s.wire.write(message("name", "name" to host.name)) } } } }
+    }
+
+    /** Another name for a linked device, only here. */
     fun rename(id: String, name: String) = name.trim().let { n -> if (n.isNotEmpty()) book.change(id) { it.copy(name = cleanName(n), named = true) } }
 
     /** Ends the link. The other device learns of it right away, or the next time it calls. */

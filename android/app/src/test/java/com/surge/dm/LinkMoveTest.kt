@@ -255,6 +255,15 @@ class LinkMoveTest {
         assertNotNull(get(back.id)); said().let { assertTrue(it.text, "isn't in its folder" in it.text) }
     }
 
+    @Test fun `this phone gets another name, and its usual one again`() {
+        fun seen() = pc.hub.devices.value.single().name
+        val usual = Link.usualName; assertEquals(usual, seen())
+        Link.callMe("  Pocket "); waitFor("the new name") { seen() == "Pocket" }
+        assertEquals("Pocket", Prefs.deviceName.value)
+        Link.callMe(""); waitFor("the usual name") { seen() == usual }
+        Link.callMe(usual); assertEquals("", Prefs.deviceName.value)
+    }
+
     @Test fun `where files are on this phone isn't up to the other device`() {
         slow = 0
         val a = DownloadEngine.addHttp(link("a.bin"), "a.bin", dir.path, 4); finished(a)

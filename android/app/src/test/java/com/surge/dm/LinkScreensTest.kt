@@ -22,6 +22,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
@@ -295,6 +296,18 @@ class LinkScreensTest {
         rule.onAllNodesWithContentDescription("More").onFirst().performClick(); settle()
         tap("Forget"); assertTrue(there("Forget Home PC?")); tap("Cancel")
         tap("Receive without asking"); assertTrue(!Prefs.receiveFreely.value)
+    }
+
+    @Test fun `a name for this phone`() {
+        Prefs.deviceName.set("")
+        show { SettingsPageScreen(SettingsPage.DEVICES, {}) }
+        val usual = Link.usualName; assertTrue(there("This phone") && there(usual)); save("name")
+        tap("Name"); assertTrue(there("Your other devices see this phone under this name.")); save("name-dialog")
+        rule.onNode(hasSetTextAction()).performTextReplacement("My old phone"); settle(); tap("Save")
+        assertTrue(there("My old phone") && Link.name == "My old phone")
+        // Nothing typed: its usual name again.
+        tap("Name"); rule.onNode(hasSetTextAction()).performTextReplacement(""); settle(); tap("Save")
+        assertEquals("", Prefs.deviceName.value); assertEquals(usual, Link.name); assertTrue(there(usual))
     }
 
     @Test fun `the whole app, with notices and the question`() {

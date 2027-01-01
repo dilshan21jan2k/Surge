@@ -95,6 +95,8 @@ object Prefs {
     val updateLater = StringPref("updateLater", "")
     val updateLaterAt = LongPref("updateLaterAt", 0)
 
+    /** What this phone is called on linked devices. Empty: the name that Android has for it. */
+    val deviceName = StringPref("deviceName", "")
     /** Take what linked devices send without asking first. */
     val receiveFreely = BoolPref("receiveFreely", true)
     /** Where that goes. Empty: where downloads go. */

@@ -55,7 +55,7 @@ class LinkTest {
     private val open = CopyOnWriteArrayList<AutoCloseable>()
     @After fun close() = open.forEach { runCatching { it.close() } }
 
-    inner class Node(override val name: String, override val kind: String, port: Int) : LinkHost {
+    inner class Node(override var name: String, override val kind: String, port: Int) : LinkHost {
         override val version = "1"
         val folder: File = tmp.newFolder()
         val logged = CopyOnWriteArrayList<String>()
@@ -268,6 +268,19 @@ class LinkTest {
         waitFor("gone") { pc.hub.online.value.isEmpty() && !phone.hub.running }
         // Both call at the same moment, many times: one connection stays.
         phone.hub.start(); together(phone, pc); Thread.sleep(1500); together(phone, pc)
+    }
+
+    @Test fun `another name is seen at once, and by who comes later`() {
+        val (phone, pc) = linked()
+        fun seen() = pc.hub.devices.value.single().name
+        phone.name = "Living room phone"; phone.hub.nameChanged()
+        waitFor("the new name, not ${seen()}") { seen() == "Living room phone" }
+        pc.hub.stop(); phone.name = "Pocket\u0007"; phone.hub.nameChanged()
+        pc.again(); together(phone, pc)
+        waitFor("the newest name, not ${seen()}") { seen() == "Pocket" }
+        // The name somebody gave it there stays.
+        pc.hub.rename(phone.hub.me.id, "Mine"); phone.name = "Other"; phone.hub.nameChanged(); Thread.sleep(300)
+        assertEquals("Mine", seen())
     }
 
     @Test fun `forgetting ends it on both sides`() {

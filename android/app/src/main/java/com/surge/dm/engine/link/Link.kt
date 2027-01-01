@@ -138,6 +138,12 @@ object Link : LinkHost {
     /** Links with the device whose code was scanned. Throws a [LinkException] that says what went wrong. */
     suspend fun join(i: Invitation): Device = withContext(Dispatchers.IO) { hub().join(i) }
     suspend fun join(code: String): Device = withContext(Dispatchers.IO) { hub().join(code) }
+    /** What this phone is called on the other devices. Empty: its usual name again. */
+    fun callMe(name: String) {
+        val n = if (name.isBlank()) "" else cleanName(name)
+        Prefs.deviceName.set(if (n == usualName) "" else n)
+        scope.launch { hub?.nameChanged() }
+    }
     fun rename(id: String, name: String) { scope.launch { hub().rename(id, name) } }
     fun forget(id: String) { scope.launch { hub().forget(id) } }
 
@@ -195,7 +201,9 @@ object Link : LinkHost {
 
     // ------------------------------------------------------------------ what the hub asks
 
-    override val name: String
+    override val name: String get() = Prefs.deviceName.value.ifBlank { usualName }
+    /** The name that Android has for this phone. */
+    val usualName: String
         get() = runCatching { Settings.Global.getString(app.contentResolver, Settings.Global.DEVICE_NAME) }.getOrNull()?.takeIf { it.isNotBlank() } ?: Build.MODEL ?: "Phone"
     override val kind: String get() = Device.PHONE
     override val version: String by lazy { runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull().orEmpty() }

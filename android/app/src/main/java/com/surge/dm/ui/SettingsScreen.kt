@@ -190,7 +190,7 @@ private val searchIndex = listOf(
     "Retry automatically" to SettingsPage.DOWNLOADS, "Continue after a restart" to SettingsPage.DOWNLOADS,
     "Media sites" to SettingsPage.DOWNLOADS, "Site support" to SettingsPage.DOWNLOADS,
     "Speed limit" to SettingsPage.NETWORK, "Wi-Fi only" to SettingsPage.NETWORK, "Mobile data" to SettingsPage.NETWORK,
-    "Connect a PC or a phone" to SettingsPage.DEVICES, "Scan code" to SettingsPage.DEVICES, "Show code" to SettingsPage.DEVICES, "Send to PC" to SettingsPage.DEVICES,
+    "Connect a PC or a phone" to SettingsPage.DEVICES, "Scan code" to SettingsPage.DEVICES, "Show code" to SettingsPage.DEVICES, "Name of this phone" to SettingsPage.DEVICES, "Send to PC" to SettingsPage.DEVICES,
     "Receive without asking" to SettingsPage.DEVICES, "Save received downloads to" to SettingsPage.DEVICES,
     "Download location" to SettingsPage.STORAGE, "Folder" to SettingsPage.STORAGE, "All files access" to SettingsPage.STORAGE,
     "Storage space" to SettingsPage.STORAGE, "Clear finished" to SettingsPage.STORAGE,

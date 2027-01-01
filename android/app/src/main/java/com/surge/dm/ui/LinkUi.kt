@@ -28,6 +28,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -88,12 +90,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -535,9 +543,10 @@ internal fun DevicesPage(onScan: () -> Unit, onType: () -> Unit, onShow: () -> U
     val devices by Link.devices.collectAsState()
     val near by Link.near.collectAsState()
     Column {
-        if (devices.isEmpty()) FirstDevice(onScan, onType, onShow)
+        if (devices.isEmpty()) { FirstDevice(onScan, onType, onShow); ThisPhone() }
         else {
             devices.forEachIndexed { i, d -> DeviceCard(d, near.any { it.id == d.id }, i, devices.size) }
+            ThisPhone()
             Receiving()
             SectionHeader("Add a device")
             SettingsRow(Icons.Rounded.QrCodeScanner, "Scan code", "That another device shows", 0, 3, onClick = onScan)
@@ -626,16 +635,7 @@ private fun DeviceCard(d: Device, connected: Boolean, index: Int, count: Int) {
             }
         }
     }
-    if (rename) {
-        var name by remember { mutableStateOf(d.name) }
-        AlertDialog(
-            onDismissRequest = { rename = false },
-            title = { Text("Rename") },
-            text = { OutlinedTextField(name, { name = it.take(40) }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) },
-            confirmButton = { TextButton({ rename = false; Link.rename(d.id, name) }, enabled = name.isNotBlank()) { Text("Save") } },
-            dismissButton = { TextButton({ rename = false }) { Text("Cancel") } },
-        )
-    }
+    if (rename) NameDialog("Rename", "This name shows only on this phone.", d.name, false, { rename = false }) { Link.rename(d.id, it) }
     if (forget) AlertDialog(
         onDismissRequest = { forget = false },
         title = { Text("Forget ${d.name}?") },
@@ -643,6 +643,44 @@ private fun DeviceCard(d: Device, connected: Boolean, index: Int, count: Int) {
         confirmButton = { TextButton({ forget = false; Link.forget(d.id) }) { Text("Forget") } },
         dismissButton = { TextButton({ forget = false }) { Text("Cancel") } },
     )
+}
+
+/** The name that the other devices show for this phone. */
+@Composable
+private fun ThisPhone() {
+    val own by Prefs.deviceName.flow.collectAsState()
+    var rename by remember { mutableStateOf(false) }
+    SectionHeader("This phone")
+    SettingsRow(
+        Icons.Rounded.Smartphone, "Name", own.ifBlank { Link.usualName }, 0, 1, onClick = { rename = true },
+        trailing = { Icon(Icons.Rounded.Edit, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+    )
+    if (rename) NameDialog("Name of this phone", "Your other devices see this phone under this name.", own.ifBlank { Link.usualName }, true, { rename = false }, Link::callMe)
+}
+
+/** Asks for a name. The old one is marked, so that typing replaces it. [empty]: nothing is an answer too. */
+@Composable
+private fun NameDialog(title: String, text: String, now: String, empty: Boolean, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var name by remember { mutableStateOf(TextFieldValue(now, TextRange(0, now.length))) }
+    val focus = remember { FocusRequester() }
+    fun save() { if (empty || name.text.isNotBlank()) { onDismiss(); onSave(name.text) } }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column {
+                Text(text)
+                Spacer(Modifier.height(16.dp))
+                OutlinedTextField(
+                    name, { if (it.text.length <= 40) name = it }, Modifier.fillMaxWidth().focusRequester(focus), singleLine = true, shape = RoundedCornerShape(16.dp),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), keyboardActions = KeyboardActions { save() },
+                )
+            }
+        },
+        confirmButton = { TextButton(::save, enabled = empty || name.text.isNotBlank()) { Text("Save") } },
+        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
+    )
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 }
 
 @Composable

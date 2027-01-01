@@ -152,3 +152,23 @@ internal class TestSamples(f: File, override val rate: Int = 48_000, override va
     override fun next(): ShortArray? = if (at >= all.size) null else all.copyOfRange(at, minOf(all.size, at + 960 * channels)).also { at += it.size }
     override fun close() = Unit
 }
+
+/** A post with photos, as Facebook's page names them, and with a video if [yt] is there to find it. It stands at "/posts/1" until [Posts.more][com.surge.dm.engine.youtube.Posts.more] is emptied. */
+internal fun TestSite.post(names: List<String>, yt: FakeYtDlp? = null, text: String = "An evening at the harbour") {
+    fun o(vararg p: Pair<String, Any?>) = org.json.JSONObject().apply { p.forEach { (k, v) -> put(k, if (v is List<*>) org.json.JSONArray(v) else v) } }
+    com.surge.dm.engine.youtube.Sites.hosts += "127.0.0.1"; val posts = com.surge.dm.engine.youtube.Posts
+    posts.more = mapOf(Regex("/posts/") to com.surge.dm.engine.youtube.Posts.Place.FACEBOOK); posts.facebook = base
+    for (n in names.toSet()) file("/p/${n.substringBefore('?')}.jpg", File("src/test/resources/pictures/${n.substringBefore('?')}.jpg").readBytes(), "image/jpeg")
+    file("/p/ferry.jpg", File("src/test/resources/pictures/ferry.jpg").readBytes(), "image/jpeg")
+    val sizes = listOf(2048 to 1530, 2048 to 1352, 1738 to 2048, 1080 to 1350, 960 to 960)
+    fun shot(i: Int, n: String) = base + "/p/${n.substringBefore('?')}.jpg?n=$i"
+    val nodes = names.mapIndexed { i, n -> o("media" to o("__typename" to "Photo", "id" to "10$i", "viewer_image" to o("uri" to shot(i, n), "width" to sizes[i % 5].first, "height" to sizes[i % 5].second))) } +
+        if (yt != null) listOf(o("media" to o("__typename" to "Video", "id" to "77"))) else emptyList()
+    yt?.on("/watch/?v=77", out = listOf(
+        o("_type" to "video", "title" to "Night ferry leaves the harbour", "uploader" to "Harbour Films", "duration" to 94, "thumbnail" to "$base/p/ferry.jpg").toString(),
+        org.json.JSONArray(listOf(360 to 9, 720 to 31, 1080 to 64).map { (h, mb) -> siteFormat("http-${h}p", "$base/v$h.mp4", "mp4", "https", "height" to h, "filesize" to mb * 1_048_576L, "vcodec" to "avc1", "acodec" to "mp4a") }).toString(),
+    ))
+    val story = o("post_id" to "5", "attachments" to listOf(o("styles" to o("attachment" to if (nodes.size == 1) nodes[0] else o("all_subattachments" to o("count" to nodes.size, "nodes" to nodes))))),
+        "comet_sections" to o("content" to o("story" to o("message" to o("text" to text), "actors" to listOf(o("name" to "Harbour Films"))))))
+    page("/posts/1", "<title>Facebook</title><script type=\"application/json\" data-sjs>${o("data" to o("node" to story))}</script>")
+}

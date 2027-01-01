@@ -93,8 +93,8 @@ internal object HttpDownloader {
         }
         if (!here) {
             val probe = withRetry { Http.probe(item.spec()) }
-            if (!dir.exists() && !dir.mkdirs()) {
-                throw FatalDownloadException("Can't create ${Storage.pretty(dir.path)}..")
+            if (!Storage.folder(dir)) {
+                throw FatalDownloadException("Can't create ${Storage.pretty(dir.path)}.")
             }
             val free = Storage.freeSpace(dir.path)
             if (probe.size > 0 && free in 0 until probe.size) {
@@ -109,7 +109,7 @@ internal object HttpDownloader {
                 java.nio.file.Files.newByteChannel(temp.toPath(), java.nio.file.StandardOpenOption.CREATE_NEW, java.nio.file.StandardOpenOption.WRITE, java.nio.file.StandardOpenOption.SPARSE).close()
                 RandomAccessFile(temp, "rw").use { if (probe.size > 0) it.setLength(probe.size) }
             } catch (e: IOException) {
-                throw FatalDownloadException("Can't write to ${Storage.pretty(dir.path)}..")
+                throw FatalDownloadException("Can't write to ${Storage.pretty(dir.path)}.")
             }
             val parts = initialParts(probe.size, item.threads, probe.resumable)
             DownloadStore.update(id, persistNow = true) {

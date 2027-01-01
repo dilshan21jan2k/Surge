@@ -17,7 +17,7 @@ object AskSites {
             println("== $link"); println("   leads to ${Sites.unshorten(link).substringBefore("&share_url")} (${ms()} ms)")
             try {
                 when (val r = Grabber(RequestSpec(link), null).run().toList().last()) {
-                    is GrabResult.Page -> { println("   ${ms()} ms: ${r.grab.title.take(70)}"); r.grab.files.forEach { f -> println("   ${f.name.take(60)} | ${f.qualities.joinToString { it.label + "=" + it.bandwidth / 1000 }} | ${f.url.take(90)} | picture ${f.picture != null}, big ${f.poster != null}") }; r.grab.notes.forEach { println("   note: $it") } }
+                    is GrabResult.Page -> { println("   ${ms()} ms: ${r.grab.title.take(70)}"); r.grab.files.forEach { f -> println("   ${f.name.take(60)} | ${if (f.photo) "photo ${f.width}x${f.height} " else ""}${f.qualities.joinToString { it.label + "=" + it.bandwidth / 1000 }} | ${f.url.take(90)} | picture ${f.picture != null}, big ${f.poster != null}") }; r.grab.notes.forEach { println("   note: $it") } }
                     else -> println("   ${ms()} ms: $r")
                 }
             } catch (e: Exception) { println("   ${ms()} ms: ${e.message}") }

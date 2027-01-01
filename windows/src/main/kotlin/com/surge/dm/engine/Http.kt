@@ -55,7 +55,10 @@ class Page(val bytes: ByteArray, val url: String, val type: String, val charset:
 object Http {
     const val DEFAULT_UA =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+    /** Some pages say more to a computer. (The phone app says it is a phone otherwise.) */
+    const val DESKTOP_UA = DEFAULT_UA
 
+    /** What a browser accepts when it opens a page. */
     const val HTML = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
 
     /**
@@ -286,7 +289,7 @@ object Http {
         }
     }
 
-    private fun java.io.InputStream.readNBytesCompat(n: Int): ByteArray {
+    internal fun java.io.InputStream.readNBytesCompat(n: Int): ByteArray {
         val out = java.io.ByteArrayOutputStream()
         val buf = ByteArray(64 * 1024)
         while (out.size() < n) {

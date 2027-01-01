@@ -109,7 +109,7 @@ internal class YtVideo(val id: String, override val title: String, val channel: 
     }
 
     override fun soundPick(): StreamPick? = sound?.let {
-        StreamPick(false, null, YouTube.SOUND, "Sound only", if (it.size > 0 && seconds > 0) (it.size * 8 / seconds).toLong() else it.rate, seconds, page = true)
+        StreamPick(false, null, YouTube.SOUND, "Audio only", if (it.size > 0 && seconds > 0) (it.size * 8 / seconds).toLong() else it.rate, seconds, page = true)
     }
 
     /** The sound in the video's own language, of one kind, best first. */
@@ -226,7 +226,7 @@ internal object YouTube {
 
     /** The choices for videos that weren't looked at yet: whatever comes closest is taken when they start. */
     fun wishes(seconds: Double): List<StreamPick> = listOf(1080, 2160, 1440, 720, 480, 360).sortedDescending()
-        .map { StreamPick(false, PICTURE, SOUND, "${it}p", 0, seconds, page = true, height = it) } + StreamPick(false, null, SOUND, "Sound only", 0, seconds, page = true)
+        .map { StreamPick(false, PICTURE, SOUND, "${it}p", 0, seconds, page = true, height = it) } + StreamPick(false, null, SOUND, "Audio only", 0, seconds, page = true)
 
     /** A song as a file of this [kind]. Without a [rate] from YouTube, the size is judged by the kbps. */
     fun song(kind: SoundFormat, kbps: Int, seconds: Double, rate: Long = kbps * 1000L) =

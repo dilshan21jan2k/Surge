@@ -195,8 +195,8 @@ internal object StreamDownloader {
         if (!dir.isDirectory) { if (!dir.mkdirs()) throw FatalDownloadException("Can't store the pieces in ${Storage.pretty(start.dir)}. Is the disk full, or write-protected?"); Storage.hide(dir) }
         if (mark.isNotEmpty()) markFile.writeText(mark)
         val outDir = File(start.dir)
-        if (!outDir.exists() && !outDir.mkdirs()) {
-            throw FatalDownloadException("Can't create ${Storage.pretty(outDir.path)}..")
+        if (!Storage.folder(outDir)) {
+            throw FatalDownloadException("Can't create ${Storage.pretty(outDir.path)}.")
         }
         var base = 0
         val lanes = plan.map { (name, pieces) -> Lane(name, pieces, dir, base).also { base += pieces.size } }

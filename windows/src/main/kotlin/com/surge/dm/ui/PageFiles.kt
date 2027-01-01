@@ -1,7 +1,10 @@
 package com.surge.dm.ui
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -11,7 +14,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.TravelExplore
@@ -20,7 +25,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asComposeImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -78,7 +87,7 @@ class PageChoice {
     /** The page had just one file, so that's surely the one that was wanted. */
     fun tickTheOnlyOne(grab: Grab) {
         if (touched || grab.busy) return
-        val files = grab.files.filter { !it.page && !it.soundOnly && !it.videoToo && it.category != Category.IMAGE }
+        val files = grab.files.filter { !it.page && !it.soundOnly && !it.videoToo && (it.category != Category.IMAGE || it.photo) }
         val only = files.singleOrNull()?.takeIf { !isTicked(it) } ?: return
         ticked[only.key] = true
     }
@@ -93,6 +102,20 @@ private fun plural(c: Category) = when (c) {
     Category.ARCHIVE -> "Archives"
     Category.TORRENT -> "Torrents"
     Category.OTHER -> "Other"
+}
+
+/** What the link stands for, without the other forms it can be saved in (a video's sound, a song's video). */
+private fun mains(files: List<GrabFile>) = files.filter { !it.page && !it.soundOnly && !it.videoToo }
+
+/** A video, a song or a post: everything in the list belongs to it, and nothing was picked up from the page around it. */
+internal fun exact(files: List<GrabFile>) = files.isNotEmpty() && files.all { it.photo || !it.ofList && it.qualities.firstOrNull()?.page == true }
+
+/** "1 video found", "1 video and 4 photos found". */
+internal fun counted(files: List<GrabFile>): String {
+    val all = mains(files)
+    fun some(n: Int, what: String) = if (n == 0) null else if (n == 1) "1 $what" else "$n ${what}s"
+    return listOfNotNull(some(all.count { it.category == Category.VIDEO }, "video"), some(all.count { it.category == Category.MUSIC }, "song"), some(all.count { it.photo }, "photo"))
+        .joinToString(" and ").ifEmpty { some(files.size, "file").orEmpty() } + " found"
 }
 
 /** The page that was scanned: its title, how far the search is, and what couldn't be saved. */
@@ -112,6 +135,7 @@ fun PageCard(grab: Grab, choice: PageChoice) {
                         grab.busy -> "$n found, still looking…"
                         n == 0 -> "No files found on this page"
                         grab.files.any { it.ofList } -> { val what = if (grab.files.all { it.category == Category.MUSIC }) "track" else "video"; if (n == 1) "1 $what found" else "$n ${what}s found" }
+                        exact(grab.files) -> counted(grab.files)
                         n == 1 -> "1 file found"
                         else -> "$n files found"
                     }, 16, 500, line = 22,
@@ -136,14 +160,24 @@ fun PageCard(grab: Grab, choice: PageChoice) {
 fun LazyListScope.pageFiles(grab: Grab, choice: PageChoice) {
     val shown = choice.shown(grab)
     val real = grab.files.filter { !it.page }
-    if (real.distinctBy { it.category }.size > 1) stickyHeader("filter") {
-        val kinds = Category.entries.filter { c -> real.any { it.category == c } }
-        val tickable = shown.filter { !it.page }
+    val photos = shown.filter { it.photo }.takeIf { it.size > 1 }.orEmpty()
+    // One video and its sound need no sorting.
+    if (real.distinctBy { it.category }.size > 1 && !(exact(grab.files) && mains(real).size == 1)) stickyHeader("filter") {
+        // The sound of a post is the least of it.
+        val kinds = Category.entries.filter { c -> real.any { it.category == c } }.sortedBy { it == Category.MUSIC && real.any { f -> f.photo } }
+        // All of a post is its photos and videos. Their sound alone is for those who ask for it.
+        val tickable = shown.filter { !it.page && !(it.soundOnly && photos.isNotEmpty()) }
+        fun name(c: Category) = when {
+            real.none { it.photo } -> plural(c)
+            c == Category.IMAGE -> "Photos"
+            c == Category.MUSIC -> "Audio"
+            else -> plural(c)
+        }
         val all = tickable.isNotEmpty() && tickable.all(choice::isTicked)
         Row(Modifier.fillMaxWidth().background(scheme.surfaceContainerLow).padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
                 Pill("All", choice.filter == null) { choice.filter = null }
-                kinds.forEach { c -> Pill("${plural(c)} ${real.count { it.category == c }}", choice.filter == c) { choice.filter = if (choice.filter == c) null else c } }
+                kinds.forEach { c -> Pill("${name(c)} ${real.count { it.category == c }}", choice.filter == c) { choice.filter = if (choice.filter == c) null else c } }
             }
             TextBtn(if (all) "Clear" else "Select all") { tickable.forEach { choice.tick(it, !all) } }
         }
@@ -153,12 +187,56 @@ fun LazyListScope.pageFiles(grab: Grab, choice: PageChoice) {
             SoundOptions(YouTube.songs(0.0), scope = if (real.size == 1) null else "For everything in this list")
         }
     }
+    val others = shown - photos.toSet()
+    val oneVideo = mains(real).count { it.category == Category.VIDEO } <= 1
+    // Videos come before the photos of the same post, a sound that goes with them comes after.
+    if (photos.isEmpty()) rows(others, choice, oneVideo)
+    else if (others.any { it.category == Category.VIDEO }) { rows(others, choice, oneVideo); item("between") { Spacer(Modifier.height(12.dp)) }; photos(photos, choice) }
+    else { photos(photos, choice); if (others.isNotEmpty()) item("between") { Spacer(Modifier.height(12.dp)) }; rows(others, choice, oneVideo) }
+}
+
+private fun LazyListScope.rows(shown: List<GrabFile>, choice: PageChoice, oneVideo: Boolean) {
     val open = shown.indexOfFirst(choice::hasOptions)
     val rows = shown.size + if (open >= 0) 1 else 0
     itemsIndexed(shown, { _, f -> f.key }) { i, f ->
         Column(Modifier.animateItem()) {
-            FileRow(f, if (open in 0..<i) i + 1 else i, rows, choice)
+            FileRow(f, if (open in 0..<i) i + 1 else i, rows, choice, oneVideo)
             if (i == open) GroupCard(i + 1, rows, color = scheme.surfaceContainerHigh, outer = 24.dp) { SoundOptions(f.qualities, Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) }
+        }
+    }
+}
+
+/** The photos of a post, big enough to tell them apart, in rows as full as they can be. */
+private fun LazyListScope.photos(all: List<GrabFile>, choice: PageChoice) {
+    val columns = when (all.size) { 2 -> 2; 3, 6 -> 3; 5 -> 5; else -> 4 }
+    val rows = all.chunked(columns)
+    itemsIndexed(rows, { _, row -> "row " + row[0].key }) { i, row ->
+        Row(Modifier.fillMaxWidth().padding(bottom = if (i == rows.lastIndex) 0.dp else 8.dp).animateItem(), Arrangement.spacedBy(8.dp)) {
+            row.forEachIndexed { k, f -> PhotoCell(f, i * columns + k + 1, choice, Modifier.weight(1f).aspectRatio(if (columns == 2) 1.5f else 1f)) }
+            repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+        }
+    }
+}
+
+@Composable
+private fun PhotoCell(f: GrabFile, number: Int, choice: PageChoice, modifier: Modifier) {
+    val on = choice.isTicked(f)
+    val picture = rememberPicture(f)
+    val back by animateColorAsState(if (on) scheme.secondaryContainer else scheme.surfaceContainerHigh, label = "photo")
+    val inset by animateDpAsState(if (on) 9.dp else 0.dp, label = "inset")
+    val corner by animateDpAsState(if (on) 12.dp else 20.dp, label = "corner")
+    val size = if (f.width > 0 && f.height > 0) "${f.width} × ${f.height}" else f.size.takeIf { it > 0 }?.let(::formatBytes)
+    Box(
+        modifier.clip(RoundedCornerShape(20.dp)).background(back).clickable(role = Role.Checkbox) { choice.tick(f, !on) }
+            .semantics { selected = on; contentDescription = "Photo $number" + size?.let { ", $it" }.orEmpty() },
+    ) {
+        Box(Modifier.fillMaxSize().padding(inset).clip(RoundedCornerShape(corner)).background(scheme.surfaceContainerHighest), Alignment.Center) {
+            if (picture == null) Ic(Icons.Rounded.Image, 28, scheme.onSurfaceVariant)
+            else Image(remember(picture) { picture.asComposeImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            if (size != null) Box(Modifier.align(Alignment.BottomStart).padding(if (on) 4.dp else 8.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 8.dp, vertical = 2.dp)) { Txt(size, 11, 500, Color.White, line = 16, max = 1) }
+        }
+        Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(24.dp).clip(CircleShape).background(if (on) scheme.primary else Color.Black.copy(alpha = 0.35f)), Alignment.Center) {
+            if (on) Ic(Icons.Rounded.Check, 17, scheme.onPrimary) else Box(Modifier.size(18.dp).border(2.dp, Color.White, CircleShape))
         }
     }
 }
@@ -169,16 +247,18 @@ private fun Pill(text: String, on: Boolean, onClick: () -> Unit) = Box(
 ) { Txt(text, 13, 500, if (on) scheme.onSecondaryContainer else scheme.onSurfaceVariant, max = 1) }
 
 @Composable
-private fun FileRow(f: GrabFile, index: Int, count: Int, choice: PageChoice) {
+private fun FileRow(f: GrabFile, index: Int, count: Int, choice: PageChoice, oneVideo: Boolean) {
     val on = choice.isTicked(f)
     val pick = choice.quality(f)
     val back by animateColorAsState(if (on) scheme.secondaryContainer else scheme.surfaceContainerHigh, label = "row")
     GroupCard(index, count, Modifier.semantics { role = Role.Checkbox; selected = on }, back, 24.dp, { choice.tick(f, !on) }) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 9.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-            FileTile(f.category, rememberPicture(f), 42.dp, back = if (on && f.category in listOf(Category.MUSIC, Category.ARCHIVE)) scheme.surfaceContainerLow else null)
+            // The same picture twice would look like the same video twice.
+            FileTile(f.category, rememberPicture(f).takeIf { !f.soundOnly }, 42.dp, back = if (on && f.category in listOf(Category.MUSIC, Category.ARCHIVE)) scheme.surfaceContainerLow else null)
             Column(Modifier.weight(1f)) {
-                Txt(if (f.page) "Save the page itself" else f.nameFor(pick), 15, 500, line = 20, max = 2)
-                Txt(describe(f, pick), 13, color = if (on) scheme.onSecondaryContainer else scheme.onSurfaceVariant, line = 18, max = 1)
+                val plain = f.soundOnly && oneVideo
+                Txt(if (f.page) "Save the page itself" else if (plain) AUDIO_ONLY else f.nameFor(pick), 15, 500, line = 20, max = 2)
+                Txt(describe(f, pick, plain), 13, color = if (on) scheme.onSecondaryContainer else scheme.onSurfaceVariant, line = 18, max = 1)
             }
             if (f.qualities.size > 1 && pick != null && !f.ofList && !f.song) QualityButton(f, pick, choice, on)
             CheckMark(on)
@@ -186,15 +266,18 @@ private fun FileRow(f: GrabFile, index: Int, count: Int, choice: PageChoice) {
     }
 }
 
-private fun describe(f: GrabFile, pick: StreamPick?): String {
+private const val AUDIO_ONLY = "Audio only"
+
+private fun describe(f: GrabFile, pick: StreamPick?, plain: Boolean): String {
     if (pick != null) return listOfNotNull(
-        "Sound only".takeIf { f.soundOnly && f.song },
-        pick.label.takeIf { (f.qualities.size == 1 || f.song) && it != "Original" },
+        AUDIO_ONLY.takeIf { f.soundOnly && !plain },
+        pick.label.takeIf { (f.qualities.size == 1 || f.song) && it != "Original" && it != AUDIO_ONLY },
         pick.seconds.takeIf { it > 0 }?.let { formatDuration(it.toLong().coerceAtLeast(1)) },
         pick.guessedSize().takeIf { it > 0 }?.let { "about ${formatBytes(it)}" },
         f.host.takeIf { !pick.page || pick.seconds <= 0 },
     ).joinToString(" · ")
     if (f.magnet) return "Magnet link"
+    if (f.photo) return listOfNotNull("${f.width} × ${f.height}".takeIf { f.width > 0 && f.height > 0 }, f.size.takeIf { it > 0 }?.let(::formatBytes)).joinToString(" · ").ifEmpty { "Photo" }
     return listOfNotNull(f.size.takeIf { it > 0 }?.let(::formatBytes), if (f.page) "${f.name.substringAfterLast('.').uppercase()} file" else f.host).joinToString(" · ")
 }
 

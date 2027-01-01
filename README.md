@@ -35,6 +35,7 @@ Android 10 and newer
 
 **Videos and music**
 - Paste the link of a page, and Surge shows what can be saved from it: qualities, sizes, or the sound alone.
+- Finds the photos of a post too, and you pick the ones you want.
 - Songs get their title, artist and cover.
 - Keeps the full-size preview picture too, if you want it.
 
@@ -86,7 +87,6 @@ Get-FileHash .\SurgeSetup.exe
 </p>
 
 - Share a link with Surge from any app, and it shows what can be saved.
-- Finds the photos of a post too, and you pick the ones you want.
 - Downloads go on with the screen off, all night if they have to.
 - Can wait for Wi-Fi, so that nothing uses up your mobile data.
 

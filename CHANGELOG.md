@@ -1,5 +1,10 @@
 # What's new
 
+## Windows 1.0.8
+- The link of one video on Facebook, Instagram, TikTok or YouTube shows that video and its sound, and nothing else.
+- Posts with photos on Facebook, Instagram and TikTok: choose the ones you want.
+- Several files that start together no longer fail when their folder is new.
+
 ## Android 1.0.30
 - Facebook links work again, share links too.
 - The link of one video on Facebook, Instagram, TikTok or YouTube shows that video and its sound, and nothing else.

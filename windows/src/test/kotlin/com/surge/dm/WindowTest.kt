@@ -390,6 +390,67 @@ class WindowTest {
         } finally { Ui.over = null; frames(20); com.surge.dm.engine.youtube.YtDlp.command = null; com.surge.dm.engine.youtube.YtDlp.forget(); dir.deleteRecursively() }
     }
 
+    /** Opens New download with a post of these photos, and waits until all of it is there. */
+    private fun withPost(names: List<String>, video: Boolean = false, look: (TestSite) -> Unit) {
+        val dir = java.nio.file.Files.createTempDirectory("surge-post").toFile(); val yt = FakeYtDlp(dir).apply { install() }; val site = TestSite()
+        try {
+            site.post(names, if (video) yt else null)
+            Ui.over = com.surge.dm.ui.Over.Add(com.surge.dm.ui.AddRequest(site.base + "/posts/1"))
+            val want = names.size + if (video) 1 else 0
+            repeat(400) { if (site.hits.count { h -> h.path.startsWith("/p/") } < want) { frames(2); Thread.sleep(20) } }
+            Thread.sleep(300); frames(60); look(site)
+        } finally {
+            Ui.over = null; frames(20); site.close(); dir.deleteRecursively()
+            com.surge.dm.engine.youtube.Sites.hosts -= "127.0.0.1"; com.surge.dm.engine.youtube.Posts.more = emptyMap(); com.surge.dm.engine.youtube.Posts.facebook = "https://www.facebook.com"
+            com.surge.dm.engine.youtube.YtDlp.command = null; com.surge.dm.engine.youtube.YtDlp.forget()
+        }
+    }
+    private fun added(before: Set<Long>) = DownloadStore.items.value.filter { it.id !in before }.sortedBy { it.fileName }
+
+    /** The photos of a post are chosen one by one, and only those are saved. */
+    @Test fun photosOfAPost() {
+        val before = DownloadStore.items.value.map { it.id }.toSet(); val all = listOf("harbour", "crane", "ferry", "storm", "tide", "forest", "album")
+        withPost(all) { site ->
+            click(860f, 678f); assertTrue("nothing is chosen, so nothing starts", Ui.over != null && added(before).isEmpty())
+            click(537f, 435f); click(702f, 435f); frames(30); click(537f, 435f); click(372f, 435f); frames(30) // 2, 3, not 2, 1
+            click(860f, 678f); frames(20)
+            assertEquals(listOf("An evening at the harbour (1).jpg", "An evening at the harbour (3).jpg"), added(before).map { it.fileName }); assertTrue("it closes", Ui.over == null)
+            added(before).forEach { assertEquals(com.surge.dm.data.Kind.HTTP, it.kind); assertEquals(com.surge.dm.data.Category.IMAGE, it.category); assertEquals(it.url, it.poster) }
+            val end = System.currentTimeMillis() + 15_000; while (added(before).any { it.status != Status.COMPLETED } && System.currentTimeMillis() < end) { frames(1); Thread.sleep(20) }
+            assertEquals(listOf("harbour", "ferry").map { java.io.File("src/test/resources/pictures/$it.jpg").length() }, added(before).map { it.file.length() })
+            assertEquals("the same photo behind every address", listOf("/p/harbour.jpg?n=0", "/p/ferry.jpg?n=2"), added(before).map { it.url.removePrefix(site.base) })
+        }
+        added(before).forEach { com.surge.dm.engine.DownloadEngine.delete(it.id, deleteFile = true) }
+    }
+
+    /** "Select all" of a post with a video means the video and the photos, and not the video's sound once more. */
+    @Test fun allOfAPost() {
+        val before = DownloadStore.items.value.map { it.id }.toSet()
+        withPost(listOf("harbour", "crane", "storm", "tide"), video = true) {
+            click(901f, 376f); frames(30); click(860f, 678f); frames(20)
+            assertEquals(listOf("An evening at the harbour (1).jpg", "An evening at the harbour (2).jpg", "An evening at the harbour (3).jpg", "An evening at the harbour (4).jpg", "Night ferry leaves the harbour.mp4"), added(before).map { it.fileName })
+        }
+        added(before).forEach { com.surge.dm.engine.DownloadEngine.delete(it.id, deleteFile = true) }
+    }
+
+    /** One photo, or one video with its sound: what was meant is ticked already. */
+    @Test fun onlyOneThing() {
+        val before = DownloadStore.items.value.map { it.id }.toSet()
+        withPost(listOf("harbour")) { click(860f, 678f); frames(20); assertEquals(listOf("An evening at the harbour.jpg"), added(before).map { it.fileName }) }
+        added(before).forEach { com.surge.dm.engine.DownloadEngine.delete(it.id, deleteFile = true) }; frames(5)
+        withPost(emptyList(), video = true) { click(860f, 678f); frames(20); assertEquals(listOf("Night ferry leaves the harbour.mp4"), added(before).map { it.fileName }) }
+        added(before).forEach { com.surge.dm.engine.DownloadEngine.delete(it.id, deleteFile = true) }
+    }
+
+    @Test fun whatWasFound() {
+        fun f(c: com.surge.dm.data.Category, photo: Boolean = false, sound: Boolean = false, page: Boolean = true) = com.surge.dm.engine.grab.GrabFile("u" + System.nanoTime(), "n", c, photo = photo, soundOnly = sound,
+            qualities = if (photo) emptyList() else listOf(com.surge.dm.data.StreamPick(false, null, "x", "x", 0, 1.0, page = page)))
+        val video = f(com.surge.dm.data.Category.VIDEO); val sound = f(com.surge.dm.data.Category.MUSIC, sound = true); val song = f(com.surge.dm.data.Category.MUSIC); val photo = f(com.surge.dm.data.Category.IMAGE, photo = true)
+        for ((files, said) in listOf(listOf(video, sound) to "1 video found", listOf(video, sound, photo, photo) to "1 video and 2 photos found", listOf(photo) to "1 photo found", listOf(photo, photo, sound) to "2 photos found", listOf(song) to "1 song found", listOf(sound) to "1 file found"))
+            assertEquals(said, com.surge.dm.ui.counted(files))
+        assertTrue(com.surge.dm.ui.exact(listOf(video, sound, photo))); assertFalse("something from around it", com.surge.dm.ui.exact(listOf(video, f(com.surge.dm.data.Category.VIDEO, page = false)))); assertFalse(com.surge.dm.ui.exact(emptyList()))
+    }
+
     /** Whatever the side bar leaves is shared half and half, until the user drags the line between them. Two clicks bring that back. */
     @Test fun theDetailsTakeHalf() {
         Ui.details = 1

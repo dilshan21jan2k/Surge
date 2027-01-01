@@ -313,6 +313,10 @@ class SitesTest {
             yt.on("/reel/77/", out = answer(about("Harbour"), siteFormat("sd", site.base + "/a.mp4", "mp4", "https", "height" to 360), siteFormat("hd", site.base + "/b.mp4", "mp4", "https", "height" to 720)))
             val g = grab(site.base + "/share/v/1/")
             assertEquals(listOf("Harbour.mp4", "Harbour.m4a"), g.files.map { it.name }); assertEquals(listOf("720p", "360p"), g.files[0].qualities.map { it.label })
+            // The link doesn't say where it leads: then yt-dlp may follow it by itself, and only then.
+            yt.on("/share/v/5/", out = answer(about("Harbour"), siteFormat("sd", site.base + "/a.mp4", "mp4", "https", "height" to 360)))
+            assertEquals("Harbour.mp4", grab(site.base + "/share/v/5/").files[0].name)
+            assertTrue(yt.calls.filter { "/share/" in it }.all { "-generic" !in it }); assertTrue(yt.calls.filter { "/reel/" in it }.all { "-generic" in it })
             // yt-dlp can't read it: the page itself is looked at, and gets a browser's request too.
             yt.on("/share/v/6/", err = "ERROR: No suitable extractor found for URL x")
             site.page("/share/v/6/", "<title>Tide</title><video src='/one/m-stream0.mp4'></video>")

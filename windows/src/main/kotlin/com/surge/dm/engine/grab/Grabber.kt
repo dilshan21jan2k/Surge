@@ -16,6 +16,7 @@ import com.surge.dm.engine.stream.Quality
 import com.surge.dm.engine.stream.hostOf
 import com.surge.dm.engine.stream.urlExtension
 import com.surge.dm.engine.youtube.PageVideo
+import com.surge.dm.engine.youtube.Posts
 import com.surge.dm.engine.youtube.SiteFound
 import com.surge.dm.engine.youtube.SiteVideo
 import com.surge.dm.engine.youtube.Sites
@@ -74,6 +75,10 @@ data class GrabFile(
     val cover: String? = null,
     /** [picture] as big as the site has it. */
     val poster: String? = null,
+    /** One of the photos of a post, and how big it is if the site says so. */
+    val photo: Boolean = false,
+    val width: Int = 0,
+    val height: Int = 0,
     internal val order: Long = 0,
 ) {
     /** A video and its sound have the same link, and so have several videos of one post. */
@@ -210,6 +215,14 @@ class Grabber(private val spec: RequestSpec, private val browser: PageBrowser?) 
             show()
             val whole = Sites.unshorten(link)
             if (YouTube.isYouTube(whole)) { step = ""; Grabber(spec.copy(url = whole), browser).run().collect { send(it) }; return@channelFlow }
+            // Of a post, only what was posted. Searching its page would bring up every piece its player loads.
+            if (Posts.place(whole) != null) {
+                val found = Posts.look(first.copy(url = whole), browser) { step = it; show() }
+                add(found)
+                finish()
+                measure()
+                return@channelFlow
+            }
             try {
                 val found = Sites.look(first.copy(url = whole)) { step = it; show() }
                 if (found != null) {
@@ -382,7 +395,7 @@ class Grabber(private val spec: RequestSpec, private val browser: PageBrowser?) 
     private suspend fun add(found: SiteFound, alone: Boolean = true) {
         for (v in found.videos) {
             val own = YouTube.videoId(v.link)
-            if (own != null) youTube(own) else add(v)
+            if (own != null) youTube(own) else add(v, beside = found.photos.isNotEmpty())
         }
         val music = Sites.isMusic(link)
         val cookies = spec.cookies
@@ -394,15 +407,39 @@ class Grabber(private val spec: RequestSpec, private val browser: PageBrowser?) 
             ), quiet = true)
         }
         if (found.entries.size >= YouTube.MAX_LIST) note("Only the first ${YouTube.MAX_LIST} are shown.")
+        if (found.photos.isNotEmpty()) {
+            val base = Posts.title(found.title, found.by)
+            val name = if (base.startsWith("Post by ")) "Photo" + base.removePrefix("Post") else base
+            found.photos.forEachIndexed { i, p ->
+                // Facebook's addresses end in what the photo was; "dst-jpg" says what it is sent as.
+                val ext = Regex("[=_]dst-(jpg|png|webp)").find(p.url)?.groupValues?.get(1) ?: urlExtension(p.url).takeIf { it in Ext.IMAGE }?.replace("jpeg", "jpg") ?: "jpg"
+                put(GrabFile(
+                    p.url, sanitizeFileName(name) + (if (found.photos.size > 1) " (${i + 1})" else "") + ".$ext", Category.IMAGE, mime = if (ext == "jpg") "image/jpeg" else "image/$ext", referer = "https://${hostOf(link)}/",
+                    picture = p.small ?: p.url, poster = p.url, photo = true, width = p.width, height = p.height, order = i.toLong(),
+                ), quiet = true)
+            }
+        }
+        found.note?.let(::note)
         if (alone) {
-            val v = found.videos.singleOrNull()?.takeIf { found.entries.isEmpty() }
-            title = if (v != null) listOf(v.title, v.by.takeIf { !v.title.endsWith(it) }.orEmpty()).filter { it.isNotBlank() }.joinToString(" · ") else found.title.ifBlank { found.videos.firstOrNull()?.by.orEmpty() }.ifBlank { Sites.name(link) }
+            val v = found.videos.singleOrNull()?.takeIf { found.entries.isEmpty() && found.photos.isEmpty() }
+            title = if (v != null) listOf(v.title, v.by.takeIf { !v.title.endsWith(it) }.orEmpty()).filter { it.isNotBlank() }.joinToString(" · ") else if (found.photos.isNotEmpty()) listOf(found.title, found.by.takeIf { !found.title.endsWith(it) }.orEmpty()).filter { it.isNotBlank() }.joinToString(" · ") else found.title.ifBlank { found.videos.firstOrNull()?.by.orEmpty() }.ifBlank { Sites.name(link) }
         }
         show()
     }
 
-    /** A video known by its page, and its sound. */
-    private fun add(v: PageVideo) {
+    /** Asks how big the photos of a post are, and what kind of files. They can be chosen meanwhile. */
+    private suspend fun measure() = coroutineScope {
+        for (f in synchronized(files) { files.filter { it.photo } }) launch {
+            val p = gate.withPermit { try { Http.probe(RequestSpec(f.url, f.referer), 12_000) } catch (e: CancellationException) { throw e } catch (_: Exception) { null } } ?: return@launch
+            val mime = p.mime?.takeIf { it.startsWith("image/") } ?: return@launch
+            val ext = when (mime) { "image/jpeg", "image/jpg" -> "jpg"; "image/heif" -> "heic"; else -> mime.removePrefix("image/").takeIf { it in Ext.IMAGE } } ?: return@launch
+            synchronized(files) { val i = files.indexOfFirst { it.key == f.key }; if (i >= 0) files[i] = files[i].copy(size = p.size, mime = mime, name = f.name.substringBeforeLast('.') + ".$ext") }
+            show()
+        }
+    }
+
+    /** A video known by its page, and its sound. [beside]: there are photos, and the sound alone is only what they're shown with. */
+    private fun add(v: PageVideo, beside: Boolean = false) {
         val n = order.incrementAndGet()
         var name = sanitizeFileName(v.title)
         if (v.part > 0 && synchronized(files) { files.any { it.name.substringBeforeLast('.') == name } }) name += " (${v.part})"
@@ -412,7 +449,7 @@ class Grabber(private val spec: RequestSpec, private val browser: PageBrowser?) 
         if (picks.isNotEmpty()) put(GrabFile(v.link, "$name.mp4", Category.VIDEO, mime = "video/mp4", cookies = cookies, referer = spec.referer.takeIf { cookies != null }, qualities = picks, picture = v.picture, poster = v.poster, order = n * 2L))
         v.soundPicks().takeIf { it.isNotEmpty() }?.let {
             val ext = (v as? SiteVideo)?.soundExt ?: "m4a"
-            put(GrabFile(v.link, "$name.$ext", Category.MUSIC, mime = if (ext == "m4a") "audio/mp4" else null, cookies = cookies, qualities = it, soundOnly = picks.isNotEmpty(), picture = v.picture, poster = v.poster, order = n * 2L + 1))
+            put(GrabFile(v.link, "$name.$ext", Category.MUSIC, mime = if (ext == "m4a") "audio/mp4" else null, cookies = cookies, qualities = it, soundOnly = picks.isNotEmpty() || beside, picture = v.picture, poster = v.poster, order = n * 2L + 1))
         }
     }
 
@@ -589,6 +626,8 @@ class Grabber(private val spec: RequestSpec, private val browser: PageBrowser?) 
 
     private fun put(f: GrabFile, quiet: Boolean = false) {
         synchronized(files) {
+            // Playlists may hold something twice, and so may posts. Once is enough to choose it.
+            if (files.any { it.key == f.key }) return
             files += dressed(f.copy(ownSite = !f.magnet && site(hostOf(f.url)) == home))
             if (!quiet) files.sortWith(compareBy<GrabFile> { if (it.videoToo) 1 else if (it.song && !it.soundOnly) 0 else rank(it) }.thenBy { it.order })
         }

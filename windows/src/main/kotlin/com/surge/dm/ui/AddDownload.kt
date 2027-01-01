@@ -398,7 +398,8 @@ fun AddDownload(request: AddRequest, onClose: () -> Unit) {
                 when {
                     mode == AddMode.BATCH && batchLinks.size > 1 -> "Download ${batchLinks.size} files"
                     mode == AddMode.TORRENT -> "Download torrent"
-                    page != null && chosen.isEmpty() -> "Choose files"
+                    page != null && chosen.isEmpty() -> if (page.files.any { it.photo }) "Choose photos" else "Choose files"
+                    chosen.size > 1 && chosen.all { it.photo } -> "Download ${chosen.size} photos"
                     chosen.size > 1 -> "Download ${chosen.size} files"
                     else -> "Download"
                 }, Icons.Rounded.Download, enabled = canStart, onClick = ::start,

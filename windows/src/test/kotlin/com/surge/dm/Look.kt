@@ -141,8 +141,19 @@ object Look {
             }
             window("w-torrent", 1360, 800, mouse = Mouse(1060f, 500f, wheel = 24f)) { page { Ui.details = 2 } }
             window("w-song", 1360, 800) { page { Prefs.theme.set(2); Ui.details = 7 } }
-            window("w-update", 1360, 800) { page { Updates.setForTests(Updates.State.Ready(Updates.News("1.0.7", "", 1, "", listOf("\"Updates\" and \"About\" have a section of their own in the settings, and the list of settings scrolls.", "The check for a new version shows that it is working, and the window no longer stands still meanwhile.", "A preview picture you press and hold is shown on its own, in the middle of the window.")))); Ui.over = Over.Update } }
+            window("w-update", 1360, 800) { page { Updates.setForTests(Updates.State.Ready(Updates.News("1.0.8", "", 1, "", listOf("The link of one video on Facebook, Instagram, TikTok or YouTube shows that video and its sound, and nothing else.", "Posts with photos on Facebook, Instagram and TikTok: choose the ones you want.", "Several files that start together no longer fail when their folder is new.")))); Ui.over = Over.Update } }
             window("w-settings", 1360, 800) { page { Ui.openSettings() } }
+        }
+        // Posts with photos to choose from. "-tick": one of them is clicked.
+        if (want.any { it.startsWith("ph-") }) {
+            val site = TestSite(); val yt = FakeYtDlp(File(base, "ph").apply { mkdirs() }).apply { install() }; val all = listOf("harbour", "crane", "ferry", "storm", "tide", "forest", "album")
+            fun post(name: String, n: List<String>, video: Boolean = false, w: Int = 1240, h: Int = 792, mouse: Mouse? = null, before: () -> Unit = {}) {
+                if (want.none { name.startsWith(it) }) return
+                site.post(n, if (video) yt else null); window(name, w, h, 700, mouse) { Prefs.colors.set("slate"); Ui.over = Over.Add(AddRequest(site.base + "/posts/1")); before() }
+            }
+            post("ph-seven", all); post("ph-tick", all, mouse = Mouse(540f, 500f, click = true)); post("ph-full", all, w = 1920, h = 1032); post("ph-mixed", all.take(4), true); post("ph-dark", all.take(4), true) { Prefs.theme.set(2) }
+            post("ph-two", all.take(2)); post("ph-three", all.take(3)); post("ph-five", all.take(5)); post("ph-one", all.take(1)); post("ph-video", emptyList(), true); post("ph-small", all, w = 640, h = 480)
+            com.surge.dm.engine.youtube.Posts.more = emptyMap(); com.surge.dm.engine.youtube.Posts.facebook = "https://www.facebook.com"; com.surge.dm.engine.youtube.YtDlp.command = null; site.close()
         }
         // A new version of Surge.
         val news = Updates.News("1.0.7", "${Updates.PAGE}/releases/download/x", 91_000_000, "0".repeat(64), listOf("Videos from two more sites", "Torrents with many files open faster", "The list keeps its place after a download finishes"))

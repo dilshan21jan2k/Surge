@@ -518,7 +518,7 @@ private fun Hero(item: DownloadItem, live: Live?, offline: Boolean, onHold: (Hel
                 }
                 if (near.isNotEmpty() && sending == null && item.status != Status.SAVING) {
                     FilledTonalButton(onClick = onSend, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-                        Icon(deviceIcon(near.first()), null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp))
+                        Icon(deviceIcon(near), null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp))
                         Text("Send to " + (near.singleOrNull()?.name ?: "another device"), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }

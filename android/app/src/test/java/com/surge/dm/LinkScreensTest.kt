@@ -160,6 +160,17 @@ class LinkScreensTest {
         assertTrue(!there("selected"))
     }
 
+    /** With several connected, neither a PC nor a phone stands for all of them. */
+    @Test fun `marked with two devices connected`() {
+        Link.setForTests(listOf(pc, laptop))
+        home()
+        rule.onNodeWithText("Fedora-Workstation-Live-43").performTouchInput { longClick() }; settle()
+        save("select-two"); assertTrue(sign("Send to another device"))
+        val phone = Device("c".repeat(64), "Pixel 8", Device.PHONE)
+        assertEquals(listOf("Rounded.Computer", "Rounded.Smartphone", "Rounded.Devices", "Rounded.Devices"),
+            listOf(listOf(pc), listOf(phone), listOf(pc, laptop), listOf(phone, pc)).map { com.surge.dm.ui.deviceIcon(it).name })
+    }
+
     @Test fun `finished ones have it in their menu`() {
         home()
         rule.onNodeWithText("Python-3.14.2-documentation.pdf").performTouchInput { longClick() }; settle(); save("menu")

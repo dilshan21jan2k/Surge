@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Dialpad
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Downloading
@@ -123,6 +124,8 @@ import kotlinx.coroutines.launch
 // ---------------------------------------------------------------------- parts
 
 internal fun deviceIcon(d: Device?): ImageVector = if (d?.isPc == false) Icons.Rounded.Smartphone else Icons.Rounded.Computer
+/** For sending: the icon of the one that's connected, or that of connected devices if there are several. */
+internal fun deviceIcon(near: List<Device>): ImageVector = if (near.size > 1) Icons.Rounded.Devices else deviceIcon(near.firstOrNull())
 
 @Composable
 private fun Tile(icon: ImageVector, size: Dp = 56.dp) = Box(

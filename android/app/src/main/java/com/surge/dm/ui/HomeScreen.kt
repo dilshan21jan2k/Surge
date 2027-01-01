@@ -359,7 +359,7 @@ private fun SelectionBar(ids: Set<Long>, items: List<DownloadItem>, near: List<D
         FilledTonalIconButton(onClick = onDelete) { Icon(Icons.Rounded.Delete, "Delete") }
         if (near.isNotEmpty()) {
             Spacer(Modifier.width(4.dp))
-            FilledTonalIconButton(onClick = onSend) { Icon(deviceIcon(near.first()), sendTo(near)) }
+            FilledTonalIconButton(onClick = onSend) { Icon(deviceIcon(near), sendTo(near)) }
         }
         Spacer(Modifier.width(8.dp))
         SplitButtonLayout(
@@ -511,7 +511,7 @@ private fun DownloadCard(
                         Modifier.fillMaxSize().padding(bottom = gap).clip(shape).background(MaterialTheme.colorScheme.primaryContainer).padding(start = 28.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(deviceIcon(near.first()), sendTo(near), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Icon(deviceIcon(near), sendTo(near), tint = MaterialTheme.colorScheme.onPrimaryContainer)
                         Spacer(Modifier.width(14.dp))
                         Text(sendTo(near), color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.titleSmall)
                     }
@@ -618,7 +618,7 @@ private fun DownloadCard(
                 onClick = { menu = false; onOpen(item.id) })
             DropdownMenuItem(text = { Text("Select") }, leadingIcon = { Icon(Icons.Rounded.CheckCircle, null) },
                 onClick = { menu = false; onSelect() })
-            if (canSend) DropdownMenuItem(text = { Text(sendTo(near)) }, leadingIcon = { Icon(deviceIcon(near.first()), null) },
+            if (canSend) DropdownMenuItem(text = { Text(sendTo(near)) }, leadingIcon = { Icon(deviceIcon(near), null) },
                 onClick = { menu = false; onSend() })
             if (item.status == Status.COMPLETED) {
                 DropdownMenuItem(text = { Text("Open") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null) },

@@ -4,13 +4,13 @@
     tools/release.py windows 1.0.6 SurgeSetup-1.0.6.exe
     tools/release.py android 1.0.28 Surge-1.0.28.apk
 
-This usually runs on GitHub: the finished file waits in the branch "upload", and "Publish a version" under Actions
+This usually runs on GitHub: the finished file waits in the branch "upload-windows" or "upload-android", and "Publish a version" under Actions
 (.github/workflows/publish.yml) publishes it when somebody who may do that presses the button.
 Needs the GitHub program "gh", signed in. Every release carries the newest file of both systems, so that the links to
 "releases/latest/download/..." always work, and updates.json, which Surge reads once a day. What is new comes from
 CHANGELOG.md. With --files FOLDER nothing is published: the files are only written there.
 """
-import argparse, hashlib, json, pathlib, re, shutil, subprocess, sys, tempfile
+import argparse, hashlib, json, pathlib, re, shutil, subprocess, sys, tempfile, time
 
 REPO = "dilshan21jan2k/Surge"
 NAMES = {"windows": "SurgeSetup.exe", "android": "Surge.apk"}
@@ -30,6 +30,10 @@ def gh(*args, **more):
     return subprocess.run(["gh", *args, "--repo", REPO], check=True, text=True, **more)
 
 
+def releases():
+    return json.loads(gh("release", "list", "--json", "tagName,isLatest", capture_output=True).stdout)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("system", choices=NAMES)
@@ -45,7 +49,7 @@ def main():
     work.mkdir(parents=True, exist_ok=True)
     known = {}
     if not a.files:
-        old = json.loads(gh("release", "list", "--json", "tagName,isLatest", capture_output=True).stdout)
+        old = releases()
         if any(r["tagName"] == tag for r in old):
             sys.exit(f"{tag} is published already")
         if any(r["isLatest"] for r in old):
@@ -73,6 +77,13 @@ def main():
     files = [str(work / NAMES[s]) for s in NAMES if s in known] + [str(work / "updates.json")]
     gh("release", "create", tag, *files, "--draft", "--title", f"Surge {a.version} for {a.system.capitalize()}", "--notes-file", str(work / "notes.md"))
     gh("release", "edit", tag, "--draft=false", "--latest")
+    # The next one carries this one's file along, so it has to find it.
+    for _ in range(30):
+        if any(r["tagName"] == tag and r["isLatest"] for r in releases()):
+            break
+        time.sleep(2)
+    else:
+        sys.exit(f"{tag} is published, but GitHub doesn't show it as the newest one yet")
     print(f"https://github.com/{REPO}/releases/tag/{tag}")
 
 

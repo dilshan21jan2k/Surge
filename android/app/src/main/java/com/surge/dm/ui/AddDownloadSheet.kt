@@ -651,14 +651,16 @@ fun AddDownloadSheet(request: AddRequest, onDismiss: () -> Unit, preview: Boolea
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 OutlinedButton(onClick = ::close, modifier = Modifier.weight(1f).height(56.dp)) { Text("Cancel") }
-                Button(onClick = ::start, enabled = canStart, modifier = Modifier.weight(1.6f).height(56.dp)) {
+                // "Download 24 photos" has to fit in one line on a narrow phone, too.
+                Button(onClick = ::start, enabled = canStart, modifier = Modifier.weight(1.8f).height(56.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
                     Icon(Icons.Rounded.Download, null)
                     Spacer(Modifier.width(8.dp))
                     Text(
                         when {
                             mode == AddMode.BATCH && batchLinks.size > 1 -> "Download ${batchLinks.size} files"
                             mode == AddMode.TORRENT -> "Download torrent"
-                            page != null && chosen.isEmpty() -> "Choose files"
+                            page != null && chosen.isEmpty() -> if (page.files.any { it.photo }) "Choose photos" else "Choose files"
+                            chosen.size > 1 && chosen.all { it.photo } -> "Download ${chosen.size} photos"
                             chosen.size > 1 -> "Download ${chosen.size} files"
                             else -> "Download"
                         },

@@ -102,7 +102,7 @@ class SongSheetTest {
     }
 
     @Test fun oneSong() {
-        open("https://open.spotify.com/track/4PTG3Z6ehGkBFwjybzWkR8?si=1", "1 file found")
+        open("https://open.spotify.com/track/4PTG3Z6ehGkBFwjybzWkR8?si=1", "1 song found")
         rule.onNodeWithText("Rick Astley - Never Gonna Give You Up.m4a").assertExists()
         rule.onNodeWithText("128").assertIsSelected() // the highest there is
         assertTrue("The options belong under the file", box("Audio options").top > box("Rick Astley - Never Gonna Give You Up.m4a").bottom)
@@ -133,7 +133,7 @@ class SongSheetTest {
     }
 
     @Test fun musicLink() {
-        open("https://music.youtube.com/watch?v=lYBUbBu4W08", "1 file found")
+        open("https://music.youtube.com/watch?v=lYBUbBu4W08", "1 song found")
         save("65-youtube-music")
         tap("Opus"); tap("65"); tap("Download")
         assertEquals("Opus · 65 kbps", added(1).single().stream!!.label)
@@ -143,16 +143,16 @@ class SongSheetTest {
     @Test fun soundOfAVideo() {
         yt.video("AAAAAAAAAAA", about("The Harbour at Dawn", "Harbour Films", 754.0), format("137", "https://r1.googlevideo.com/137", "mp4", "avc1.640028", w = 1920, h = 1080, size = 212_000_000), format("140", "https://r1.googlevideo.com/140", "m4a", audio = "mp4a.40.2", size = 12_200_000, tbr = 129.0))
         YouTube.forget("AAAAAAAAAAA")
-        open("https://youtu.be/AAAAAAAAAAA", "2 files found")
+        open("https://youtu.be/AAAAAAAAAAA", "1 video found")
         rule.onNodeWithText("Audio options").assertDoesNotExist()
         save("66a-video-only")
-        rule.onNodeWithText("Sound only", substring = true).performClick(); settle(); settle()
-        assertTrue("Under the sound, not at the top", box("Audio options").top > box("Sound only").bottom)
+        rule.onNodeWithText("Audio only", substring = true).performClick(); settle(); settle()
+        assertTrue("Under the sound, not at the top", box("Audio options").top > box("Audio only").bottom)
         optionsInSight("The original sound.")
         // Unticked, they go away; ticked again, they come back.
-        rule.onNodeWithText("Sound only", substring = true).performClick(); settle(); settle()
+        rule.onNodeWithText("Audio only", substring = true).performClick(); settle(); settle()
         rule.onNodeWithText("Audio options").assertDoesNotExist()
-        rule.onNodeWithText("Sound only", substring = true).performClick(); settle(); settle()
+        rule.onNodeWithText("Audio only", substring = true).performClick(); settle(); settle()
         tap("MP3"); settle(); optionsInSight("Plays everywhere. Made from"); save("66-sound-of-video"); tap("Download 2 files")
         assertEquals(setOf("The Harbour at Dawn.mp4", "The Harbour at Dawn.mp3"), added(2).map { it.fileName }.toSet())
     }
@@ -161,14 +161,14 @@ class SongSheetTest {
     @Config(qualifiers = "w360dp-h700dp-xhdpi") @Test fun smallPhone() {
         yt.video("AAAAAAAAAAA", about("The Harbour at Dawn", "Harbour Films", 754.0), format("137", "https://r1.googlevideo.com/137", "mp4", "avc1.640028", w = 1920, h = 1080, size = 212_000_000), format("140", "https://r1.googlevideo.com/140", "m4a", audio = "mp4a.40.2", size = 12_200_000, tbr = 129.0))
         YouTube.forget("AAAAAAAAAAA")
-        open("https://youtu.be/AAAAAAAAAAA", "2 files found")
+        open("https://youtu.be/AAAAAAAAAAA", "1 video found")
         repeat(6) {
-            val sound = rule.onAllNodesWithText("Sound only", substring = true).fetchSemanticsNodes().firstOrNull()
+            val sound = rule.onAllNodesWithText("Audio only", substring = true).fetchSemanticsNodes().firstOrNull()
             if (sound != null && sound.boundsInRoot.height >= sound.size.height - 1) return@repeat
             rule.onNode(hasScrollToIndexAction()).performTouchInput { swipeUp(startY = centerY, endY = centerY - 90f, durationMillis = 400) }; settle()
         }
         save("68a-small-phone-before")
-        rule.onNodeWithText("Sound only", substring = true).performClick(); settle(); settle(); settle()
+        rule.onNodeWithText("Audio only", substring = true).performClick(); settle(); settle(); settle()
         save("68-small-phone")
         optionsInSight("The original sound.")
     }

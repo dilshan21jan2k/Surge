@@ -11,6 +11,8 @@ import com.surge.dm.data.LiveStore
 import com.surge.dm.data.Prefs
 import com.surge.dm.data.Status
 import com.surge.dm.data.StreamPick
+import com.surge.dm.engine.youtube.Sites
+import com.surge.dm.engine.youtube.YouTube
 import com.surge.dm.util.normalizeMagnet
 import com.surge.dm.util.sanitizeFileName
 import kotlinx.coroutines.CancellationException
@@ -506,7 +508,11 @@ object DownloadEngine {
                 DownloadStore.update(id) { it.copy(downloadedBytes = 0, piecesDone = 0, activeMs = 0) }
             }
             val startBytes = DownloadStore.get(id)?.downloadedBytes ?: 0
-            DownloadStore.update(id) { it.copy(error = null, retryAt = 0) }
+            // A shared link is never a file. Surge up to 1.0.29 took it for one when it couldn't follow it.
+            DownloadStore.update(id) {
+                if (it.kind == Kind.HTTP && it.downloadedBytes == 0L && Sites.shared.containsMatchIn(it.url)) it.copy(kind = Kind.STREAM, stream = YouTube.usual(), mimeType = "video/mp4", error = null, retryAt = 0)
+                else it.copy(error = null, retryAt = 0)
+            }
             val conns: MutableSet<HttpURLConnection> = ConcurrentHashMap.newKeySet()
             connections[id] = conns
             try {

@@ -92,7 +92,7 @@ internal object HttpDownloader {
         }
         if (!here) {
             val probe = withRetry { Http.probe(item.spec()) }
-            if (!dir.exists() && !dir.mkdirs()) {
+            if (!Storage.folder(dir)) {
                 throw FatalDownloadException("Can't create ${Storage.pretty(dir.path)}. Allow file access in Settings › Storage.")
             }
             val free = Storage.freeSpace(dir.path)

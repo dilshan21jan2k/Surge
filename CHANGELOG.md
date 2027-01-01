@@ -1,5 +1,11 @@
 # What's new
 
+## Android 1.0.30
+- Facebook links work again, share links too.
+- The link of one video on Facebook, Instagram, TikTok or YouTube shows that video and its sound, and nothing else.
+- Posts with photos on Facebook, Instagram and TikTok: choose the ones you want.
+- Several files that start together no longer fail when their folder is new, and playlists may hold a video twice.
+
 ## Windows 1.0.7
 - "Updates" and "About" have a section of their own in the settings, and the list of settings scrolls.
 - The check for a new version shows that it is working, and the window no longer stands still meanwhile.

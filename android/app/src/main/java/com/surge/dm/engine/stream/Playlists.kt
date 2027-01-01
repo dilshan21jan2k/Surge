@@ -45,7 +45,7 @@ data class Quality(
     val label: String
         get() = when {
             height > 0 -> "${shortSide}p" + if (fps > 32) fps.roundToInt().toString() else ""
-            video == null -> "Sound only"
+            video == null -> "Audio only"
             bandwidth > 0 -> if (bandwidth >= 1_000_000) "%.1f Mbps".format(java.util.Locale.US, bandwidth / 1e6) else "${bandwidth / 1000} kbps"
             else -> "Original"
         }

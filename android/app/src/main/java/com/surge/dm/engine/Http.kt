@@ -56,8 +56,21 @@ class Page(val bytes: ByteArray, val url: String, val type: String, val charset:
 object Http {
     const val DEFAULT_UA =
         "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+    /** Some pages say more to a computer. */
+    const val DESKTOP_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
 
-    /** Opens a connection, following redirects by hand so http <-> https hops work too. */
+    /** What a browser accepts when it opens a page. */
+    const val HTML = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+
+    /**
+     * What a browser says along with the address when someone opens a page in it. Some sites (Facebook is one) answer
+     * "bad request" to whoever calls itself a browser and leaves this out.
+     */
+    val LIKE_A_BROWSER = mapOf(
+        "Accept" to HTML, "Accept-Language" to "en-US,en;q=0.9", "Upgrade-Insecure-Requests" to "1",
+        "Sec-Fetch-Site" to "none", "Sec-Fetch-Mode" to "navigate", "Sec-Fetch-User" to "?1", "Sec-Fetch-Dest" to "document",
+    )
+
     /** Asks a question in JSON and returns the answer. */
     fun ask(url: String, json: String, headers: Map<String, String> = emptyMap(), timeoutMs: Int = 15_000): String {
         val c = URL(url).openConnection() as HttpURLConnection
@@ -75,6 +88,7 @@ object Http {
         }
     }
 
+    /** Opens a connection, following redirects by hand so http <-> https hops work too. */
     fun open(spec: RequestSpec, range: String?, method: String = "GET", timeoutMs: Int = 0): HttpURLConnection {
         var url = URL(spec.url)
         repeat(10) {
@@ -201,8 +215,9 @@ object Http {
     }.getOrNull()
 
     /** Loads a web page or a playlist, unpacking it if the server compressed it anyway. */
-    fun fetchPage(spec: RequestSpec, accept: String = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", limit: Int = 12 shl 20, timeoutMs: Int = 15_000): Page {
-        val c = open(if (spec.headers.keys.any { it.equals("Accept", true) }) spec else spec.copy(headers = spec.headers + ("Accept" to accept)), null, timeoutMs = timeoutMs)
+    fun fetchPage(spec: RequestSpec, accept: String? = null, limit: Int = 12 shl 20, timeoutMs: Int = 15_000): Page {
+        val more = (if (accept == null) LIKE_A_BROWSER.let { if (spec.referer.isNullOrBlank()) it else it + ("Sec-Fetch-Site" to "cross-site") } else mapOf("Accept" to accept)).filterKeys { k -> spec.headers.keys.none { it.equals(k, true) } }
+        val c = open(spec.copy(headers = more + spec.headers), null, timeoutMs = timeoutMs)
         try {
             checkResponse(c)
             var bytes = c.inputStream.use { it.readNBytesCompat(limit) }
@@ -275,7 +290,7 @@ object Http {
         }
     }
 
-    private fun java.io.InputStream.readNBytesCompat(n: Int): ByteArray {
+    internal fun java.io.InputStream.readNBytesCompat(n: Int): ByteArray {
         val out = java.io.ByteArrayOutputStream()
         val buf = ByteArray(64 * 1024)
         while (out.size() < n) {

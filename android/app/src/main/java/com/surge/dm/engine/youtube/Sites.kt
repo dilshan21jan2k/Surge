@@ -73,6 +73,8 @@ internal class SiteVideo(
         .let { all -> if (Build.VERSION.SDK_INT >= 31) all else all.filter { whole(it) || !it.picture!!.startsWith("vp") && (!it.picture.startsWith("av01") || YouTube.playsAv1) }.ifEmpty { all } }
         .groupBy { if (it.short > 0) "${it.short}" else it.id }
         .map { (_, same) -> same.maxWithOrNull(compareBy({ fit(it) }, { it.fps > 32 }, { place[it] }))!! }
+        // Facebook's "HD" and Instagram's "1", "2" and "3" are one of the sizes once more, TikTok's "download" is one with its mark on it.
+        .let { all -> if (all.any { it.short > 0 }) all.filter { it.short > 0 || !Regex("hd|sd|download|\\d{1,3}").matches(it.id.lowercase()) } else all }
         .sortedWith(compareByDescending<YtFormat> { it.short }.thenByDescending { place[it] })
 
     /** One finished file with everything in it. */
@@ -104,8 +106,8 @@ internal class SiteVideo(
     private val mixed: YtFormat? = pictures.lastOrNull { it.sound != null && it.ext != "webm" && it.ext != "ogv" }
 
     override fun soundPick(): StreamPick? = when {
-        sound != null -> StreamPick(false, null, YouTube.SOUND, if (pictures.isEmpty()) soundExt.uppercase() else "Sound only", total(sound), seconds, page = true, part = part)
-        mixed != null -> StreamPick(false, null, YouTube.SOUND, "Sound only", 0, seconds, page = true, part = part)
+        sound != null -> StreamPick(false, null, YouTube.SOUND, if (pictures.isEmpty()) soundExt.uppercase() else "Audio only", total(sound), seconds, page = true, part = part)
+        mixed != null -> StreamPick(false, null, YouTube.SOUND, "Audio only", 0, seconds, page = true, part = part)
         else -> null
     }
 
@@ -132,8 +134,12 @@ internal class SiteEntry(
     val guessed: Boolean = false,
 )
 
-/** What a page has: its [videos], or a list of [entries] with pages of their own. */
-internal class SiteFound(val title: String, val videos: List<SiteVideo>, val entries: List<SiteEntry>)
+/** What a page has: its [videos] and [photos], or a list of [entries] with pages of their own. */
+internal class SiteFound(
+    val title: String, val videos: List<SiteVideo>, val entries: List<SiteEntry>, val photos: List<SitePhoto> = emptyList(), val by: String = "",
+    /** Something the user should know. */
+    val note: String? = null,
+)
 
 /** Finds the videos and songs of the many sites yt-dlp can read. */
 internal object Sites {
@@ -146,6 +152,8 @@ internal object Sites {
     internal val hosts: MutableSet<String> by lazy { runCatching { app.assets.open("youtube/sites").use { it.reader().readLines() } }.getOrDefault(emptyList()).filter { it.isNotBlank() }.toHashSet() }
     /** Short addresses that only lead to a longer one. */
     private val SHORT = setOf("t.co", "fb.watch", "redd.it", "v.redd.it", "pin.it", "b23.tv", "lnkd.in", "fb.me", "tinyurl.com", "bit.ly")
+    /** The addresses some sites make when something is shared. They only lead to the real one, and yt-dlp's readers don't know them. */
+    @Volatile internal var shared = Regex("^https?://(?:[\\w-]+\\.)?(?:facebook\\.com/share/|instagram\\.com/share/|reddit\\.com/(?:r|u|user)/[^/?#]+/s/|v[mt]\\.tiktok\\.com/|tiktok\\.com/t/)")
     /** Sites that are about listening. */
     private val MUSIC = setOf("soundcloud.com", "bandcamp.com", "mixcloud.com", "audiomack.com", "audius.co", "podcasts.apple.com", "hearthis.at", "jamendo.com", "freesound.org", "audioboom.com", "anchor.fm", "omny.fm", "iheart.com", "podbean.com")
     private val PLAYERS = Regex(
@@ -200,23 +208,39 @@ internal object Sites {
         return to + m.groupValues[1] + if (hash.isEmpty()) "" else "?h=$hash"
     }
 
-    /** Follows "t.co/abc" and its like to the page they stand for. */
+    /** Follows "t.co/abc", "facebook.com/share/v/abc" and their like to the page they stand for. */
     suspend fun unshorten(url: String): String {
-        if (hostOf(url) !in SHORT) return url
-        return runInterruptible(Dispatchers.IO) { runCatching { Http.open(RequestSpec(url), null, timeoutMs = 12_000).let { c -> c.url.toString().also { c.disconnect() } } }.getOrDefault(url) }
+        if (hostOf(url) !in SHORT && !shared.containsMatchIn(url)) return url
+        return runInterruptible(Dispatchers.IO) { runCatching { real(url) }.getOrNull() ?: url }
+    }
+
+    private fun real(url: String): String {
+        val c = Http.open(RequestSpec(url, headers = Http.LIKE_A_BROWSER), null, timeoutMs = 12_000)
+        try {
+            val to = c.url.toString()
+            // "Please log in first, then you get to…"
+            if ("/login" in c.url.path) return Regex("[?&]next=([^&#]+)").find(to)?.let { java.net.URLDecoder.decode(it.groupValues[1], "UTF-8") }?.takeIf { it.startsWith("http") && !shared.containsMatchIn(it) } ?: url
+            if (!shared.containsMatchIn(to)) return to
+            // Phones get a page instead of a redirect. It says which one it is.
+            if (c.responseCode != 200) return url
+            val head = org.jsoup.Jsoup.parse(String(with(Http) { c.inputStream.use { it.readNBytesCompat(2 shl 20) } }, Charsets.UTF_8), to)
+            return (head.select("link[rel=canonical]").map { it.absUrl("href") } + head.select("meta[property=og:url]").map { it.absUrl("content") })
+                .firstOrNull { it.startsWith("http") && !shared.containsMatchIn(it) && java.net.URI(it).path.orEmpty().length > 1 } ?: url
+        } finally { c.disconnect() }
     }
 
     /**
      * Looks behind a link. Null if yt-dlp has no reader for this page. With [anyPage] it also searches pages of sites
-     * it doesn't know for players it does know. [spec] can bring the cookies of a site the user is signed in to.
+     * it doesn't know for players it does know. With [photos] the pictures of a post without a video count, too.
+     * [spec] can bring the cookies of a site the user is signed in to.
      */
-    suspend fun look(spec: RequestSpec, anyPage: Boolean = false, onStep: (String) -> Unit = {}): SiteFound? {
+    suspend fun look(spec: RequestSpec, anyPage: Boolean = false, photos: Boolean = false, onStep: (String) -> Unit = {}): SiteFound? {
         val name = name(spec.url)
         onStep(YouTube.step("Asking $name about this link…"))
-        val lines = ask(spec, listOf("--playlist-end", "${YouTube.MAX_LIST}"), anyPage) ?: return null
-        val found = read(lines, spec.url)
-        if (found.videos.isEmpty() && found.entries.isEmpty()) throw FatalDownloadException(NOTHING, TRY_PAGE)
-        synchronized(known) { found.videos.forEach { known[key(it.link, it.part)] = it } }
+        val lines = ask(spec, listOf("--playlist-end", "${YouTube.MAX_LIST}") + if (photos) listOf("--ignore-no-formats-error") else emptyList(), anyPage) ?: return null
+        val found = read(lines, spec.url, photos = photos)
+        if (found.videos.isEmpty() && found.entries.isEmpty() && found.photos.isEmpty()) throw FatalDownloadException(NOTHING, TRY_PAGE)
+        remember(found.videos)
         YouTube.lookForUpdates()
         return found
     }
@@ -229,6 +253,7 @@ internal object Sites {
         val url = unshorten(spec.url)
         YouTube.videoId(url)?.let { return YouTube.video(it, onStep = onStep) }
         onStep(YouTube.step("Asking ${name(url)} about the video…"))
+        if (Posts.place(url) != null) return post(spec, url, part, onStep)
         val lines = ask(spec.copy(url = url), if (part > 0) listOf("--playlist-items", "$part") else listOf("--playlist-end", "2"), true) ?: return null
         val found = read(lines, spec.url, part)
         found.entries.singleOrNull()?.takeIf { found.videos.isEmpty() && it.url != url }?.let { e ->
@@ -239,12 +264,25 @@ internal object Sites {
         // The link leads to a file that isn't a video.
         if (found.videos.isEmpty() && found.entries.isEmpty()) return null
         val v = found.videos.singleOrNull() ?: throw FatalDownloadException(
-            "This link holds several videos. Paste it under Link to choose from them.",
+            SEVERAL,
         )
         synchronized(known) { known[key(spec.url, part)] = v }
         return v
     }
 
+    /** The same way as when it was chosen: then it has the same files, and a download that waited goes on with its own. */
+    private suspend fun post(spec: RequestSpec, url: String, part: Int, onStep: (String) -> Unit): PageVideo {
+        val found = Posts.look(spec.copy(url = url), null, onStep)
+        val all = if (part > 0) found.videos.filter { it.part == part } else found.videos
+        if (all.size > 1) throw FatalDownloadException(SEVERAL)
+        val v = all.singleOrNull()?.takeIf { it.pictures.isNotEmpty() || "/photo/" !in url }
+            ?: throw FatalDownloadException(if (found.photos.isNotEmpty()) "This link holds photos. Paste it under Link to choose from them." else NOTHING)
+        synchronized(known) { known[key(spec.url, part)] = v }
+        return v
+    }
+    private const val SEVERAL = "This link holds several videos. Paste it under Link to choose from them."
+
+    fun remember(videos: List<SiteVideo>) = synchronized(known) { videos.forEach { known[key(it.link, it.part)] = it } }
     fun forget(url: String, part: Int) { synchronized(known) { known.remove(key(url, part)) } }
     private fun key(url: String, part: Int) = "$part $url"
 
@@ -261,7 +299,8 @@ internal object Sites {
         val jar = spec.cookies?.takeIf { it.isNotBlank() }?.let { cookieFile(it, hostOf(spec.url)) }
         val args = buildList {
             addAll(listOf("--socket-timeout", "20", "--no-warnings"))
-            if (!anyPage) addAll(listOf("--ies", "default,-generic"))
+            // A shared link that didn't say where it leads: yt-dlp's reader for unknown pages can follow it, too.
+            if (!anyPage && !shared.containsMatchIn(spec.url)) addAll(listOf("--ies", "default,-generic"))
             addAll(PRINT); addAll(more)
             spec.referer?.takeIf { it.isNotBlank() }?.let { addAll(listOf("--referer", it)) }
             jar?.let { addAll(listOf("--cookies", it.path)) }
@@ -298,9 +337,14 @@ internal object Sites {
         return f
     }
 
+    /** "3.7K views · 248K reactions | " in front of a name on Facebook: old news a minute later. */
+    private val COUNTED = Regex("^(?:[\\d.,]+\\s?[KMB]? (?:views?|reactions?|comments?|shares?|likes?|plays?)(?: · | \\| ))+(?=\\S)", RegexOption.IGNORE_CASE)
+
     /** Reads yt-dlp's answer: two lines for every item, what it is and its files. */
-    internal fun read(lines: List<String>, page: String, part: Int = 0): SiteFound {
+    internal fun read(lines: List<String>, page: String, part: Int = 0, photos: Boolean = false): SiteFound {
         val videos = ArrayList<SiteVideo>()
+        val pictures = ArrayList<SitePhoto>()
+        var by = ""
         val entries = LinkedHashMap<String, SiteEntry>()
         var listTitle = ""
         var live = false
@@ -312,7 +356,7 @@ internal object Sites {
             val list = lines.getOrNull(i)?.takeIf { it.startsWith("[") }?.let { runCatching { JSONArray(it) }.getOrNull() }
             if (list != null) i++
             if (listTitle.isEmpty()) listTitle = o.text("playlist_title").orEmpty()
-            var title = o.text("title")?.replace(Regex("\\s+"), " ")?.trim()
+            var title = o.text("title")?.replace(Regex("\\s+"), " ")?.trim()?.replace(COUNTED, "")
             // yt-dlp numbers the videos of an ordinary page, even if there is only one.
             if (o.optString("id").endsWith("-1") && o.optInt("playlist_count", 0) <= 1) title = title?.removeSuffix(" (1)")
             val seconds = o.optDouble("duration", 0.0).takeIf { it > 0 } ?: 0.0
@@ -324,6 +368,10 @@ internal object Sites {
             }
             if (o.text("live_status") in setOf("is_live", "is_upcoming")) { live = true; continue }
             val formats = formats(list)
+            if (photos) {
+                if (by.isEmpty()) by = o.text("uploader") ?: o.text("channel").orEmpty()
+                if (formats.isEmpty()) photo(o, page)?.let { pictures += it; if (listTitle.isEmpty()) listTitle = title.orEmpty().replaceFirst("Video by ", "Photo by ") }
+            }
             if (formats.isEmpty()) continue
             // Several in one post have the same page: its number tells them apart.
             val several = o.optInt("playlist_count", 0) > 1 || number > 1
@@ -334,8 +382,15 @@ internal object Sites {
             )
             if (v.pictures.isNotEmpty() || v.sound != null) videos += v
         }
-        if (videos.isEmpty() && entries.isEmpty() && live) throw FatalDownloadException("This is a live stream. It can be saved once the broadcast is over.")
-        return SiteFound(listTitle, videos, entries.values.toList())
+        if (videos.isEmpty() && entries.isEmpty() && pictures.isEmpty() && live) throw FatalDownloadException("This is a live stream. It can be saved once the broadcast is over.")
+        return SiteFound(listTitle, videos, entries.values.toList(), pictures, by)
+    }
+
+    /** What yt-dlp takes for the preview of a video is the photo itself if there is no video. */
+    private fun photo(o: JSONObject, page: String): SitePhoto? {
+        val all = o.optJSONArray("thumbnails")?.let { a -> List(a.length()) { a.optJSONObject(it) }.filterNotNull() }.orEmpty().mapNotNull { t -> whole(t.text("url"), o, page)?.let { SitePhoto(it, t.optInt("width"), t.optInt("height")) } }
+        val top = Posts.biggest(all) ?: whole(o.text("thumbnail"), o, page)?.let { SitePhoto(it, 0, 0) } ?: return null
+        return SitePhoto(top.url, top.width, top.height, Posts.preview(all))
     }
 
     /** "my-new-song" at the end of an address, as a name. */

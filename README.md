@@ -86,6 +86,7 @@ Get-FileHash .\SurgeSetup.exe
 </p>
 
 - Share a link with Surge from any app, and it shows what can be saved.
+- Finds the photos of a post too, and you pick the ones you want.
 - Downloads go on with the screen off, all night if they have to.
 - Can wait for Wi-Fi, so that nothing uses up your mobile data.
 

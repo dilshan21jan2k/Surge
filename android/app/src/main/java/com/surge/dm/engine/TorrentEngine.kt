@@ -687,7 +687,7 @@ object TorrentEngine {
         }
         refreshUploads() // before any peer connects, not a moment later
         val dir = File(item.dir)
-        if (!dir.exists() && !dir.mkdirs()) {
+        if (!Storage.folder(dir)) {
             throw FatalDownloadException("Can't create ${Storage.pretty(dir.path)}. Allow file access in Settings › Storage.")
         }
 

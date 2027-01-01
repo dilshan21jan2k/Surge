@@ -195,7 +195,7 @@ internal object StreamDownloader {
         if (!dir.isDirectory && !dir.mkdirs()) throw FatalDownloadException("Can't store the pieces. Is the phone's storage full?")
         if (mark.isNotEmpty()) markFile.writeText(mark)
         val outDir = File(start.dir)
-        if (!outDir.exists() && !outDir.mkdirs()) {
+        if (!Storage.folder(outDir)) {
             throw FatalDownloadException("Can't create ${Storage.pretty(outDir.path)}. Allow file access in Settings › Storage.")
         }
         var base = 0

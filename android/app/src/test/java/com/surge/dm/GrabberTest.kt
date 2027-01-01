@@ -248,7 +248,7 @@ class GrabberTest {
         val q = Hls.qualities("#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"en, US\",DEFAULT=NO,URI=\"en.m3u8\"\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"de\",DEFAULT=YES,URI=\"de.m3u8\"\n" +
             "#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360,AUDIO=\"a\"\nlow.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=5000000,RESOLUTION=1080x1920,FRAME-RATE=59.94,CODECS=\"avc1,mp4a\",AUDIO=\"a\"\n\nhttps://c.example/hi.m3u8?x=1\n" +
             "#EXT-X-STREAM-INF:BANDWIDTH=64000,CODECS=\"mp4a.40.2\"\nsnd.m3u8", "https://a.example/v/m.m3u8")
-        assertEquals(listOf("1080p60", "360p", "Sound only"), q.map { it.label })
+        assertEquals(listOf("1080p60", "360p", "Audio only"), q.map { it.label })
         assertEquals("https://a.example/v/de.m3u8", q[0].audio); assertEquals("https://c.example/hi.m3u8?x=1", q[0].video); assertNull(q[2].video)
         val m = Hls.media("#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-KEY:METHOD=AES-128,URI=\"k\"\n#EXTINF:4.5,\n#EXT-X-BYTERANGE:100@50\nall.ts\n#EXTINF:4,\n#EXT-X-BYTERANGE:60\nall.ts\n#EXT-X-KEY:METHOD=NONE\n#EXTINF:1,\nb.ts\n#EXT-X-ENDLIST", "https://a.example/m.m3u8")
         assertEquals(listOf(50L to 100L, 150L to 60L, null), m.pieces.map { p -> p.range?.let { it.start to it.length } })

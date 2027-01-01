@@ -287,6 +287,53 @@ class SitesTest {
         assertFalse("Private stays private", site.hits.any { it.path == "/gone/1" })
     }
 
+    /** What Facebook puts in front of a name says nothing about the video. */
+    @Test fun countsInNames() {
+        for ((said, name) in mapOf(
+            "3.7K views · 248K reactions | we all need a little bit. | Cody" to "we all need a little bit. | Cody", "119 reactions · 1.4K shares | Asif on Reels" to "Asif on Reels", "1 view | Boats" to "Boats",
+            "7 likes" to "7 likes", "100 views of Paris | Travel" to "100 views of Paris | Travel", "24 | Season 1" to "24 | Season 1", "1,234,567 views · Boats" to "Boats",
+        )) assertEquals(name, video(about(said), siteFormat("hd", "https://x.example/a.mp4", "mp4", "https", "height" to 720)).title.substringBefore(" · Harbour Films"))
+    }
+
+    /** Facebook's share links: the real address is asked for the way a browser does it, and yt-dlp gets that one. */
+    @Test fun sharedLinks() {
+        val usual = Sites.shared
+        for (yes in listOf("https://www.facebook.com/share/r/1AAzYRTFf1/", "https://web.facebook.com/share/v/1QnFw7XE6X/", "https://facebook.com/share/1abc", "https://www.facebook.com/share/p/1x/?mibextid=a", "https://www.instagram.com/share/reel/B1", "https://www.reddit.com/r/boats/s/aBc"))
+            assertTrue(yes, usual.containsMatchIn(yes))
+        for (no in listOf("https://www.facebook.com/reel/123", "https://www.facebook.com/boats/videos/share/123/", "https://www.facebook.com/sharer/sharer.php?u=x", "https://example.com/share/r/1", "https://notfacebook.com/share/r/1", "https://www.reddit.com/r/boats/comments/1/s/"))
+            assertFalse(no, usual.containsMatchIn(no))
+        Sites.shared = Regex("^http://127\\.0\\.0\\.1:\\d+/share/")
+        try {
+            // Whoever calls itself a browser and doesn't talk like one is turned away.
+            site.refuse = { if (it.requestURI.path.let { p -> p.startsWith("/share/") || p.startsWith("/reel/") } && it.requestHeaders.getFirst("Sec-Fetch-Mode") != "navigate") 400 else null }
+            fun lead(from: String, to: String) = site.page(from, "", code = 302, headers = mapOf("Location" to to))
+            lead("/share/v/1/", "/reel/77/?rdid=x&share_url=" + java.net.URLEncoder.encode(site.base + "/share/v/1/", "UTF-8")); site.page("/reel/77/", "<title>Reel</title>")
+            lead("/share/v/2/", "/login/?next=" + java.net.URLEncoder.encode(site.base + "/reel/78/?a=1&b=2", "UTF-8")); site.page("/login/", "<title>Log in</title>")
+            site.page("/share/v/3/", "<title>Boats</title><link rel='canonical' href='/reel/79/'>")
+            site.page("/share/v/4/", "<title>Boats</title><link rel='canonical' href='/'><meta property='og:url' content='${site.base}/share/v/4/'>")
+            lead("/share/v/5/", "/login/?next=" + java.net.URLEncoder.encode(site.base + "/share/v/5/", "UTF-8"))
+            fun real(n: Int) = runBlocking { Sites.unshorten("${site.base}/share/v/$n/") }.removePrefix(site.base)
+            assertTrue(real(1).startsWith("/reel/77/?rdid=x")); assertEquals("/reel/78/?a=1&b=2", real(2)); assertEquals("/reel/79/", real(3))
+            for (n in listOf(4, 5, 6)) assertEquals("Nothing known: the link stays as it is", "/share/v/$n/", real(n))
+            yt.on("/reel/77/", out = answer(about("Harbour"), siteFormat("sd", site.base + "/a.mp4", "mp4", "https", "height" to 360), siteFormat("hd", site.base + "/b.mp4", "mp4", "https", "height" to 720)))
+            val g = grab(site.base + "/share/v/1/")
+            assertEquals(listOf("Harbour.mp4", "Harbour.m4a"), g.files.map { it.name }); assertEquals(listOf("720p", "360p"), g.files[0].qualities.map { it.label })
+            // The link doesn't say where it leads: then yt-dlp may follow it by itself, and only then.
+            yt.on("/share/v/5/", out = answer(about("Harbour"), siteFormat("sd", site.base + "/a.mp4", "mp4", "https", "height" to 360)))
+            assertEquals("Harbour.mp4", grab(site.base + "/share/v/5/").files[0].name)
+            assertTrue(yt.calls.filter { "/share/" in it }.all { "-generic" !in it }); assertTrue(yt.calls.filter { "/reel/" in it }.all { "-generic" in it })
+            // yt-dlp can't read it: the page itself is looked at, and gets a browser's request too.
+            yt.on("/share/v/6/", err = "ERROR: No suitable extractor found for URL x")
+            site.page("/share/v/6/", "<title>Tide</title><video src='/one/m-stream0.mp4'></video>")
+            assertEquals(site.base + "/one/m-stream0.mp4", grab(site.base + "/share/v/6/").files.first { !it.page }.url)
+            // One that an older Surge took for a file and that failed: "Retry" gets the video.
+            lead("/share/v/7/", "/reel/80/"); site.page("/reel/80/", "<title>Reel</title>")
+            yt.on("/reel/80/", out = answer(about("Harbour"), siteFormat("hd", site.base + "/yt/mix.mp4", "mp4", "https", "height" to 720)))
+            val old = finish(DownloadEngine.addHttp(RequestSpec(site.base + "/share/v/7/"), "", dir.path + "/old", 4))
+            assertEquals("Harbour.mp4", old.fileName); assertEquals(Kind.STREAM, old.kind); assertArrayEquals(sample("yt/mix.mp4"), old.file.readBytes())
+        } finally { Sites.shared = usual }
+    }
+
     /** Another site's player inside a page. */
     @Test fun insideAPage() {
         site.page("/blog", "<title>My blog</title><iframe src='https://player.vimeo.com/video/123?h=9'></iframe>")

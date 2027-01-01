@@ -29,9 +29,15 @@ object Storage {
         return if (rel.isEmpty()) base else "$base/$rel"
     }
 
+    /**
+     * Makes the folder if it isn't there. True if it is there afterwards, no matter who made it: several downloads
+     * often start in the same moment, and "couldn't make it" can just mean that another one was faster.
+     */
+    @Synchronized fun folder(dir: File): Boolean = dir.isDirectory || dir.mkdirs() || dir.isDirectory
+
     fun canWrite(dir: String): Boolean = runCatching {
         val d = File(dir)
-        if (!d.exists()) d.mkdirs()
+        folder(d)
         val probe = File(d, ".surge-${System.nanoTime()}.tmp")
         val ok = probe.createNewFile()
         probe.delete()

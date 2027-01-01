@@ -30,6 +30,7 @@ import com.surge.dm.engine.NetworkMonitor
 import com.surge.dm.engine.RequestSpec
 import com.surge.dm.engine.Thumbs
 import com.surge.dm.engine.grab.GrabFile
+import com.surge.dm.engine.youtube.Posts
 import com.surge.dm.engine.youtube.Sites
 import com.surge.dm.engine.youtube.YouTube
 import com.surge.dm.engine.youtube.YtDlp
@@ -412,12 +413,60 @@ class ThumbsTest {
     @Test fun siteVideo() {
         val a = JSONObject().put("_type", "video").put("title", "Night ferry, last trip of the year").put("uploader", "Harbour Films").put("duration", 94).put("thumbnail", site.base + "/p/ferry.jpg")
         yt.on("/v/1", out = listOf(a.toString(), JSONArray(listOf(360 to 9, 720 to 31, 1080 to 64).map { (h, mb) -> siteFormat("http-${h}p", site.base + "/v$h.mp4", "mp4", "https", "height" to h, "filesize" to mb * 1_048_576L, "vcodec" to "avc1", "acodec" to "mp4a") }).toString()))
-        open("/v/1", "2 files found")
+        open("/v/1", "1 video found")
         until { Thumbs.ready(DownloadStore.items.value.firstOrNull()?.id ?: -1) == null && site.hits.any { it.path == "/p/ferry.jpg" } }; settle(); save("53-thumbs-site")
         rule.onNodeWithText("Download").performClick(); until { DownloadStore.items.value.size == 1 }
         val i = DownloadStore.items.value.single()
         assertEquals(Kind.STREAM, i.kind); assertEquals(site.base + "/p/ferry.jpg", i.picture); assertEquals(1080, i.stream!!.height); assertNotNull(Thumbs.ready(i.id))
         assertEquals("Night ferry, last trip of the year.mp4", i.fileName)
+    }
+
+    /** A post with photos: they stand there as pictures to choose from. */
+    private fun post(names: List<String>, video: Boolean = false, text: String = "An evening at the harbour", look: (List<String>) -> Unit) {
+        Posts.more = mapOf(Regex("/posts/") to Posts.Place.FACEBOOK); Posts.facebook = site.base
+        val sizes = listOf(2048 to 1530, 2048 to 1352, 1738 to 2048, 1080 to 1350, 960 to 960)
+        val nodes = names.mapIndexed { i, n -> JSONObject().put("media", JSONObject().put("__typename", "Photo").put("id", "10$i").put("viewer_image", JSONObject().put("uri", site.base + "/p/$n.jpg").put("width", sizes[i % 5].first).put("height", sizes[i % 5].second))) } +
+            if (video) listOf(JSONObject().put("media", JSONObject().put("__typename", "Video").put("id", "77"))) else emptyList()
+        if (video) yt.on("/watch/?v=77", out = listOf(JSONObject().put("_type", "video").put("title", "Night ferry leaves the harbour").put("uploader", "Harbour Films").put("duration", 94).put("thumbnail", site.base + "/p/ferry.jpg").toString(),
+            JSONArray(listOf(360 to 9, 720 to 31, 1080 to 64).map { (h, mb) -> siteFormat("http-${h}p", site.base + "/v$h.mp4", "mp4", "https", "height" to h, "filesize" to mb * 1_048_576L, "vcodec" to "avc1", "acodec" to "mp4a") }).toString()))
+        val style = if (nodes.size == 1) nodes[0] else JSONObject().put("all_subattachments", JSONObject().put("count", nodes.size).put("nodes", JSONArray(nodes)))
+        val story = JSONObject().put("post_id", "5").put("attachments", JSONArray().put(JSONObject().put("styles", JSONObject().put("attachment", style))))
+            .put("comet_sections", JSONObject().put("content", JSONObject().put("story", JSONObject().put("message", JSONObject().put("text", text)).put("actors", JSONArray().put(JSONObject().put("name", "Harbour Films"))))))
+        site.page("/posts/1", "<title>Facebook</title><script type=\"application/json\" data-sjs>${JSONObject().put("data", JSONObject().put("node", story))}</script>")
+        try { look(names) } finally { Posts.more = emptyMap(); Posts.facebook = "https://www.facebook.com" }
+    }
+    private fun photo(n: Int) = rule.onNode(androidx.compose.ui.test.hasContentDescription("Photo $n,", substring = true))
+
+    @Config(qualifiers = "w412dp-h1000dp-xhdpi") @Test fun photos() = post(listOf("harbour", "crane", "ferry", "storm", "tide", "forest", "album")) { names ->
+        open("/posts/1", "7 photos found")
+        rule.onNodeWithText("Choose photos").assertExists()
+        until { names.all { n -> site.hits.any { it.path == "/p/$n.jpg" } } }; settle()
+        photo(2).performClick(); photo(3).performClick(); settle(); save("60-post-photos")
+        rule.onNodeWithText("Select all").performClick(); settle(); rule.onNodeWithText("Download 7 photos").assertExists()
+        rule.onNodeWithText("Clear").performClick(); settle(); photo(3).performClick(); photo(6).performClick(); settle()
+        rule.onNodeWithText("Download 2 photos").performClick(); until { DownloadStore.items.value.size == 2 }
+        val all = DownloadStore.items.value.sortedBy { it.id }
+        assertEquals(listOf("An evening at the harbour (3).jpg", "An evening at the harbour (6).jpg"), all.map { it.fileName }); assertTrue(all.all { it.kind == Kind.HTTP && it.category == Category.IMAGE })
+    }
+    @Config(qualifiers = "w412dp-h1000dp-xhdpi") @Test fun photosAndVideo() = post(listOf("harbour", "crane", "storm", "tide"), video = true) {
+        Prefs.theme.set(2)
+        try {
+            open("/posts/1", "1 video and 4 photos found"); settle()
+            rule.onNodeWithText("Audio only").assertExists()
+            rule.onNodeWithText("Night ferry leaves the harbour.mp4").performClick(); photo(1).performClick(); settle(); save("61-post-mixed")
+            rule.onNodeWithText("Photos 4").assertExists(); rule.onNodeWithText("Download 2 files").assertExists()
+        } finally { Prefs.theme.set(0) }
+    }
+    @Config(qualifiers = "w360dp-h740dp-xhdpi") @Test fun narrowPhone() = post(List(24) { "harbour.jpg?n=$it&x=" }) {
+        open("/posts/1", "24 photos found"); rule.onNodeWithText("Select all").performClick(); settle(); save("63-post-narrow")
+        val words = rule.onNodeWithText("Download 24 photos", useUnmergedTree = true).fetchSemanticsNode()
+        assertTrue("In one line: ${words.size}", words.size.height < 30 * 2)
+    }
+    @Test fun onePhoto() = post(listOf("harbour")) {
+        open("/posts/1", "1 photo found"); settle(); save("62-post-one-photo")
+        rule.onNodeWithText("Select all").assertDoesNotExist()
+        rule.onNodeWithText("Download").performClick(); until { DownloadStore.items.value.size == 1 } // ticked already
+        assertEquals("An evening at the harbour.jpg", DownloadStore.items.value.single().fileName)
     }
 
     @Config(qualifiers = "w412dp-h1200dp-xhdpi") @Test fun siteList() {

@@ -87,12 +87,12 @@ class YouTubeSheetTest {
     }
 
     @Test fun oneVideo() {
-        open("https://youtu.be/dQw4w9WgXcQ?si=abc", "2 files found")
+        open("https://youtu.be/dQw4w9WgXcQ?si=abc", "1 video found")
         rule.onNodeWithText("Download").assertExists() // the video is ticked, its sound isn't
         rule.onNodeWithText("1080p").assertExists()
         save("40-youtube-video")
         tap("1080p"); save("41-youtube-quality"); tap("2160p")
-        rule.onNodeWithText("Sound only", substring = true).performClick(); settle()
+        rule.onNodeWithText("Audio only", substring = true).performClick(); settle()
         tap("Download 2 files")
         until { DownloadStore.items.value.size == 2 }
         val (sound, video) = DownloadStore.items.value.sortedBy { it.stream!!.video != null }
@@ -109,7 +109,7 @@ class YouTubeSheetTest {
         File(dir, "rules.json").writeText("[]"); yt = FakeYtDlp(dir)
         yt.video("M34P44nuRRc", about("Trailer", "Somebody", 143.0), format("137", "https://r1.googlevideo.com/137", "mp4", "avc1.640028", w = 1920, h = 1080, size = 9_000_000), format("140", "https://r1.googlevideo.com/140", "m4a", audio = "mp4a.40.2", size = 900_000))
         tap("Try again")
-        until { rule.onAllNodesWithText("2 files found").fetchSemanticsNodes().isNotEmpty() }
+        until { rule.onAllNodesWithText("1 video found").fetchSemanticsNodes().isNotEmpty() }
     }
 
     /** What won't be different later has no such button. */
@@ -124,7 +124,7 @@ class YouTubeSheetTest {
         rule.onNodeWithText("Quality for all").assertExists()
         tap("Setting out.mp4"); tap("Night ferry.mp4")
         save("42-youtube-playlist")
-        tap("1080p"); tap("Sound only")
+        tap("1080p"); tap("Audio only")
         tap("Download 2 files")
         until { DownloadStore.items.value.size == 2 }
         assertEquals(setOf("Setting out.m4a", "Night ferry.m4a"), DownloadStore.items.value.map { it.fileName }.toSet())

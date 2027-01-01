@@ -174,7 +174,7 @@ class PagePicturesTest {
         settle(); save("song")
     }
     @Test fun update() {
-        val news = Updates.News("1.0.30", "", 31_900_000, "", listOf("Reads two more sites", "Torrents with many files open faster"))
+        val news = Updates.News("1.0.31", "", 31_900_000, "", listOf("Reads two more sites", "Torrents with many files open faster"))
         Updates.setForTests(Updates.State.Ready(news))
         // The window as UpdateDialog shows it: a real one would be a picture of its own.
         show("update", listOf(4)) {
@@ -192,7 +192,7 @@ class PagePicturesTest {
         }
     }
     @Test fun updates() {
-        Updates.setForTests(Updates.State.Ready(Updates.News("1.0.30", "", 31_900_000, "", listOf("What is new in this version stands here, before you install it."))))
+        Updates.setForTests(Updates.State.Ready(Updates.News("1.0.31", "", 31_900_000, "", listOf("What is new in this version stands here, before you install it."))))
         show("updates", emptyList()) { com.surge.dm.ui.SettingsPageScreen(com.surge.dm.ui.SettingsPage.UPDATES, {}) }
     }
     @Test fun video() {
@@ -202,7 +202,7 @@ class PagePicturesTest {
             format("140", "https://r1.googlevideo.com/140", "m4a", audio = "mp4a.40.2", size = 10_200_000))
         rule.mainClock.autoAdvance = false
         rule.setContent { Slate { AddDownloadSheet(AddRequest(url = "https://youtu.be/aqz-KE-bpKQ"), {}, preview = true) } }
-        until { rule.onAllNodesWithText("2 files found").fetchSemanticsNodes().isNotEmpty() }
+        until { rule.onAllNodesWithText("1 video found").fetchSemanticsNodes().isNotEmpty() }
         settle(); rule.onNodeWithText("1080p").performClick(); settle(); save("video")
     }
 }

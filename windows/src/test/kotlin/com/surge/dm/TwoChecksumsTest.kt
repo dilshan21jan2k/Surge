@@ -33,7 +33,8 @@ import kotlin.random.Random
 abstract class TwoChecksums(private val port: Int) {
     protected val work: File by lazy { Files.createTempDirectory("surge-two").toFile() }
     protected val dl: File by lazy { File(work, "dl").apply { mkdirs() } }
-    protected val data = Random(21).nextBytes(32 shl 20)
+    /** Different for each class: classes that run at the same time would otherwise find each other, as they share the same torrent. */
+    protected val data = Random(port).nextBytes(32 shl 20)
     protected val piece = 1 shl 20
     protected lateinit var swarm: TorrentSwarm
 

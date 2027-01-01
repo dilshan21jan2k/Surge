@@ -1,5 +1,11 @@
 # What's new
 
+## Windows 1.0.9
+- Connect your devices: in the same Wi-Fi, downloads move between PC and phone, or between two PCs, and go on there from where they were.
+- Open "Connected devices" above "Settings" to begin. A phone needs Surge 1.0.31.
+- You choose whether a download moves or stays here too.
+- Everything goes straight from one device to the other, encrypted.
+
 ## Android 1.0.31
 - Connect your devices: in the same Wi-Fi, downloads move between phone and PC, or from one phone to another. Half-finished ones go on there from where they were. Tap the pairing sign between "Shut down" and "Settings". A PC needs Surge 1.0.9.
 - Scan the code of the other device or type its six digits, or let it take this phone's code.

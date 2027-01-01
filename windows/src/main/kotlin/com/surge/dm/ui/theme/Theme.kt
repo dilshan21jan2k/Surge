@@ -126,6 +126,9 @@ fun colorsOf(c: Colors, dark: Boolean, pureBlack: Boolean, accent: Int, wallpape
 /** The title bar and the side bar: the same colour as everything else, another shade of it. The lists lie on it as a lighter (or darker) sheet. */
 val ColorScheme.bar: Color get() = if (background == Color.Black) Color(0xFF161616) else lerp(surfaceContainerHigh, secondaryContainer, if (background.red + background.green + background.blue > 1.5f) 0.42f else 0.3f)
 
+/** Something is connected: green in every color. */
+val ColorScheme.online: Color get() = if (background.red + background.green + background.blue > 1.5f) Color(0xFF1E9E4A) else Color(0xFF5FD584)
+
 private fun ColorScheme.pureBlack() = copy(
     background = Color.Black, surface = Color.Black, surfaceContainerLowest = Color.Black, surfaceContainerLow = Color(0xFF0B0B0B),
     surfaceContainer = Color(0xFF121212), surfaceContainerHigh = Color(0xFF1A1A1A), surfaceContainerHighest = Color(0xFF222222),

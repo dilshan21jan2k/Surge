@@ -49,6 +49,9 @@ import com.surge.dm.engine.NetworkMonitor
 import com.surge.dm.engine.Notifier
 import com.surge.dm.engine.Scheduler
 import com.surge.dm.engine.Thumbs
+import com.surge.dm.engine.link.Link
+import com.surge.dm.engine.link.Phase
+import com.surge.dm.engine.link.Transfer
 import com.surge.dm.ui.components.*
 import com.surge.dm.util.Reports
 import com.surge.dm.util.formatDate
@@ -82,8 +85,10 @@ fun Downloads(modifier: Modifier = Modifier) = Steps({ if (it < 720.dp) 0 else i
     LaunchedEffect(shown.ids) { delay(700); settled = shown.ids }
     val travel = if (settled != shown.ids) spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntOffset.VisibilityThreshold) else null
 
-    if (shown.ids.isEmpty()) { Nothing(items.isEmpty()); return@Steps }
+    val way = onItsWay()
     Column(Modifier.fillMaxSize().padding(start = 12.dp, end = 4.dp, top = if (step == 0) 6.dp else 10.dp)) {
+      TransferBanner()
+      if (shown.ids.isEmpty()) { Nothing(items.isEmpty()); return@Column }
       if (step > 0) Heads(step)
       Scroller(Modifier.weight(1f).fillMaxWidth(), state, PaddingValues(bottom = BELOW_LIST, end = 12.dp)) {
         if (waiting && items.any { it.status.isActive }) item("net") {
@@ -102,13 +107,13 @@ fun Downloads(modifier: Modifier = Modifier) = Steps({ if (it < 720.dp) 0 else i
                     if (shown.running.any { it.status.isActive }) TextBtn("Pause all") { DownloadEngine.pauseAll() } else TextBtn("Resume all") { DownloadEngine.resumeAll() }
                 }
             }
-            itemsIndexed(shown.running, { _, it -> it.id }) { i, item -> Row(item, stats[item.id], waiting, i, shown.running.size, step, item.id in chosen, shown.ids, Modifier.animateItem(placementSpec = travel)) }
+            itemsIndexed(shown.running, { _, it -> it.id }) { i, item -> Row(item, stats[item.id], waiting, i, shown.running.size, step, item.id in chosen, shown.ids, way[item.id], Modifier.animateItem(placementSpec = travel)) }
         } else if (chosen.isNotEmpty()) stickyHeader("h-selected") { SelectionBar(chosen, items) }
         if (shown.finished.isNotEmpty()) {
             stickyHeader("h-finished") {
-                Section("Finished") { TextBtn("Clear list") { DownloadStore.removeCompleted(); Notifier.say("Finished downloads cleared from the list") } }
+                Section("Finished") { TextBtn("Clear list") { DownloadStore.removeCompleted { DownloadEngine.isLent(it.id) }; Notifier.say("Finished downloads cleared from the list") } }
             }
-            itemsIndexed(shown.finished, { _, it -> it.id }) { i, item -> Row(item, stats[item.id], waiting, i, shown.finished.size, step, item.id in chosen, shown.ids, Modifier.animateItem(placementSpec = travel)) }
+            itemsIndexed(shown.finished, { _, it -> it.id }) { i, item -> Row(item, stats[item.id], waiting, i, shown.finished.size, step, item.id in chosen, shown.ids, way[item.id], Modifier.animateItem(placementSpec = travel)) }
         }
       }
     }
@@ -166,12 +171,19 @@ private fun Banner(icon: ImageVector, text: String, back: Color, front: Color, a
 /** While downloads are selected: how many, delete them, or move them up or down in the queue. */
 @Composable
 private fun SelectionBar(ids: Set<Long>, items: List<DownloadItem>) = Row(
-    Modifier.fillMaxWidth().background(scheme.background).heightIn(min = 50.dp).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically,
+    Modifier.fillMaxWidth().background(scheme.background).padding(top = 2.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
     val queue = remember(ids, items) { ids.filterTo(mutableSetOf()) { id -> items.any { it.id == id && it.status != Status.COMPLETED } } }
     IconBtn(Icons.Rounded.Close, "Clear selection") { Ui.selected = emptySet() }
     Txt("${ids.size} selected", 16, 600, scheme.onSurfaceVariant, modifier = Modifier.weight(1f).padding(start = 6.dp))
     IconBtn(Icons.Rounded.Delete, "Delete", Look.TONAL) { Ui.over = Over.Delete(ids) }
+    val near by Link.near.collectAsState()
+    if (near.isNotEmpty()) {
+        Spacer(Modifier.width(8.dp))
+        val can = remember(ids, items, Link.transfers.collectAsState().value) { sendable(ids) }
+        // In the order of the list, which is the order of the queue.
+        IconBtn(Icons.Rounded.Devices, sendTo(near), Look.TONAL, enabled = can.isNotEmpty()) { Ui.over = Over.Send(shownNow().ids.filter { it in can }.ifEmpty { can }) }
+    }
     Spacer(Modifier.width(8.dp))
     IconBtn(Icons.Rounded.ArrowUpward, "Move up in the queue", Look.TONAL, 40.dp, 22, enabled = queue.isNotEmpty() && DownloadEngine.canMove(queue, true), shape = RoundedCornerShape(20.dp, 5.dp, 5.dp, 20.dp)) { DownloadEngine.move(queue, true) }
     Spacer(Modifier.width(2.dp))
@@ -181,8 +193,9 @@ private fun SelectionBar(ids: Set<Long>, items: List<DownloadItem>) = Row(
 fun toggleSelected(id: Long) { Ui.selected = if (id in Ui.selected) Ui.selected - id else Ui.selected + id }
 
 @Composable
-private fun Row(item: DownloadItem, live: Live?, waiting: Boolean, index: Int, count: Int, step: Int, selected: Boolean, order: List<Long>, modifier: Modifier) {
-    val look = statusLook(item, live, waiting)
+private fun Row(item: DownloadItem, live: Live?, waiting: Boolean, index: Int, count: Int, step: Int, selected: Boolean, order: List<Long>, sending: Transfer?, modifier: Modifier) {
+    val leaving = sending?.takeIf { it.leaves }
+    val look = if (leaving != null) sendingLook(leaving) else statusLook(item, live, waiting)
     val done = item.status == Status.COMPLETED
     val wide = step > 0
     val current = Ui.details == item.id
@@ -217,23 +230,23 @@ private fun Row(item: DownloadItem, live: Live?, waiting: Boolean, index: Int, c
                 Column(Modifier.weight(1f).padding(start = 16.dp, end = if (wide) 0.dp else 16.dp)) {
                     Txt(item.fileName.ifBlank { item.url }, 15, 500, line = 22, max = 1)
                     Row(Modifier.padding(top = 3.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                        if (look != null) StatusChip(look.text, if (current && item.status == Status.PAUSED) scheme.surfaceContainerLow else look.container, look.content)
+                        if (look != null) StatusChip(look.text, if (current && leaving == null && item.status == Status.PAUSED) scheme.surfaceContainerLow else look.container, look.content)
                         Txt(if (done && !wide) "${progressLine(item)} · ${formatDate(item.completedAt)}" else item.host, 13, color = scheme.onSurfaceVariant, line = 18, max = 1)
                     }
                 }
                 if (wide) {
                     Spacer(Modifier.width(GAP))
                     Box(Modifier.progress(step)) {
-                        if (!done) Progress(item, live, track) else Column {
+                        if (leaving != null) Leaving(leaving, track) else if (!done) Progress(item, live, track) else Column {
                             Txt(progressLine(item), 14, line = 20, max = 1); Txt("Finished ${formatDate(item.completedAt)}", 13, color = scheme.onSurfaceVariant, line = 18, max = 1)
                         }
                     }
                     Spacer(Modifier.width(GAP))
                 }
                 if (step == 2) { Txt(formatDate(item.createdAt), 13, color = scheme.onSurfaceVariant, line = 18, max = 2, modifier = Modifier.added()); Spacer(Modifier.width(GAP)) }
-                MainButton(item, selected)
+                MainButton(item, selected, leaving)
             }
-            if (!wide && !done) Box(Modifier.padding(top = 11.dp)) { Progress(item, live, track) }
+            if (!wide && (!done || leaving != null)) Box(Modifier.padding(top = 11.dp)) { if (leaving != null) Leaving(leaving, track) else Progress(item, live, track) }
         }
         RowMenu(item, menuAt != null, menuAt) { menuAt = null }
     }
@@ -282,6 +295,16 @@ private fun Progress(item: DownloadItem, live: Live?, track: Color) = Column {
     }
 }
 
+/** The same while it goes to another device. */
+@Composable
+private fun Leaving(t: Transfer, track: Color) = Column {
+    Txt(transferLine(t), 13, color = scheme.onSurfaceVariant, line = 18, max = 1, numbers = true)
+    Spacer(Modifier.height(8.dp))
+    WavyProgress(waveOf(t), t.phase == Phase.MOVING, track = track)
+}
+@Composable
+fun sendingLook(t: Transfer) = StatusLook("Sending to ${Link.nameOf(t.device)}", scheme.primary, scheme.onPrimary)
+
 /** What the button of a download does. */
 class MainAction(val icon: ImageVector, val label: String, val look: Look, val run: () -> Unit)
 fun mainAction(item: DownloadItem): MainAction? = when {
@@ -294,20 +317,25 @@ fun mainAction(item: DownloadItem): MainAction? = when {
 }
 
 @Composable
-private fun MainButton(item: DownloadItem, selected: Boolean) {
+private fun MainButton(item: DownloadItem, selected: Boolean, leaving: Transfer?) {
+    if (leaving != null) return IconBtn(Icons.Rounded.SyncAlt, "Show how it's sent", Look.TONAL, color = if (selected) scheme.surfaceContainerLow else null) { Ui.over = Over.Transfers(listOf(leaving.id)) }
     val a = mainAction(item) ?: return Spacer(Modifier.size(42.dp))
     IconBtn(a.icon, a.label, a.look, color = if (selected && a.look == Look.TONAL) scheme.surfaceContainerLow else null, onClick = a.run)
 }
 
 @Composable
 fun RowMenu(item: DownloadItem, open: Boolean, at: Offset? = null, inList: Boolean = true, onClose: () -> Unit) = Menu(open, onClose, at, end = at == null) {
-    if (inList) mainAction(item)?.let { a -> MenuItem(a.label, a.icon) { a.run() } }
-    if (item.retrying) MenuItem("Pause", Icons.Rounded.Pause) { DownloadEngine.pause(item.id) }
+    val near by Link.near.collectAsState()
+    val sending = onItsWay()[item.id]
+    if (sending != null) MenuItem("Show how it's sent", Icons.Rounded.SyncAlt) { Ui.over = Over.Transfers(listOf(sending.id)) }
+    if (inList && sending?.leaves != true) mainAction(item)?.let { a -> MenuItem(a.label, a.icon) { a.run() } }
+    if (near.isNotEmpty() && sending == null && item.status != Status.SAVING) MenuItem(sendTo(near), sendIcon(near)) { Ui.over = Over.Send(listOf(item.id)) }
+    if (item.retrying && sending?.leaves != true) MenuItem("Pause", Icons.Rounded.Pause) { DownloadEngine.pause(item.id) }
     if (inList) MenuItem("Details", Icons.Rounded.Info) { Ui.details = item.id }
     MenuItem("Show in folder", Icons.Rounded.FolderOpen) { showInFolder(item) }
     if (item.url.isNotBlank()) MenuItem("Copy link", Icons.Rounded.ContentCopy) { Clip.put(item.url, "Link copied") }
     if (Thumbs.canSave(item) && rememberPicture(item) != null) MenuItem("Save picture", Icons.Rounded.Image) { savePicture(item) }
-    MenuItem("Download again", Icons.Rounded.Refresh) { downloadAgain(item) }
+    if (sending?.leaves != true) MenuItem("Download again", Icons.Rounded.Refresh) { downloadAgain(item) }
     if (item.status == Status.FAILED) MenuItem("Report problem", Icons.Rounded.BugReport) { openLink(Reports.failed(item)) }
     MenuLine()
     if (inList) MenuItem(if (item.id in Ui.selected) "Don't select" else "Select", Icons.Rounded.Check) { toggleSelected(item.id) }

@@ -4,7 +4,7 @@ plugins {
     id("org.jetbrains.compose") version "1.13.0"
 }
 
-version = "1.0.8"
+version = "1.0.9"
 val onWindows = System.getProperty("os.name").startsWith("Windows")
 // A second place for the results, so that trying something out doesn't disturb tests that are running.
 findProperty("surgeOut")?.let { layout.buildDirectory = file(it) }
@@ -19,6 +19,7 @@ dependencies {
     implementation("org.json:json:20261213")
     implementation("org.jsoup:jsoup:1.24.1")
     implementation("org.libtorrent4j:libtorrent4j:2.1.0-39")
+    implementation("com.google.zxing:core:3.6.0")
     runtimeOnly(if (project.hasProperty("windows") || onWindows) compose.desktop.windows_x64 else compose.desktop.linux_x64)
 
     testImplementation(kotlin("test-junit"))

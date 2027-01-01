@@ -36,6 +36,7 @@ import com.surge.dm.engine.Scheduler
 import com.surge.dm.engine.Shutdown
 import com.surge.dm.engine.Thumbs
 import com.surge.dm.engine.TorrentEngine
+import com.surge.dm.engine.link.Link
 import com.surge.dm.engine.Updates
 import com.surge.dm.platform.Win
 import com.surge.dm.ui.components.*
@@ -188,7 +189,7 @@ fun DeleteDownloads(ids: Set<Long>, onClose: () -> Unit) {
 }
 
 /** Whether closing Surge needs to ask (something is downloading, waiting or seeding). */
-fun shutdownNeedsAsking(): Boolean = DownloadStore.items.value.any { it.status.isActive } || TorrentEngine.seeding.value.isNotEmpty()
+fun shutdownNeedsAsking(): Boolean = DownloadStore.items.value.any { it.status.isActive } || TorrentEngine.seeding.value.isNotEmpty() || Link.busy
 fun shutDown(keep: Boolean) = Shutdown.now(App.ctx, keep)
 
 /** Closing Surge stops the downloads. They stay where they are, and go on later. */
@@ -198,16 +199,20 @@ fun Leave(onStay: () -> Unit) {
     val items by DownloadStore.items.collectAsState()
     val seeding by TorrentEngine.seeding.collectAsState()
     val active = items.count { it.status.isActive }
+    val way = Link.transfers.collectAsState().value.firstOrNull { !it.phase.over }
     val next = remember { Scheduler.nextStart() }
     Ask(Icons.Rounded.PowerSettingsNew, "Close Surge?", onStay, clickOutside = false, buttons = {
         TextBtn("Cancel", onClick = onStay)
         TextBtn("Close Surge") { onStay(); shutDown(goOn) }
     }) {
-        AskText(when {
+        val text = when {
             active == 1 -> "1 download is running. It pauses when you close Surge, and nothing of it is lost."
             active > 1 -> "$active downloads are running. They pause when you close Surge, and nothing of them is lost."
-            else -> "Surge is still sharing finished torrents with other people."
-        } + if (seeding.isNotEmpty()) (if (active > 0) " Seeding stops too." else " That stops when you close it.") else "")
+            seeding.isNotEmpty() -> "Surge is still sharing finished torrents with other people."
+            else -> ""
+        } + if (seeding.isNotEmpty()) (if (active > 0) " Seeding stops too." else " That stops when you close it.") else ""
+        if (text.isNotEmpty()) AskText(text)
+        if (way != null) AskText((if (text.isEmpty()) "" else "\n") + (if (way.sending) "A download is on its way to ${Link.nameOf(way.device)}." else "A download is arriving from ${Link.nameOf(way.device)}.") + " That stops too, and stays where it was.")
         if (active > 0) AskCheck(goOn, (if (active == 1) "Continue it " else "Continue them ") + (if (next != null) formatWhen(null, next) else "when Surge opens again")) { goOn = it }
     }
 }
@@ -231,12 +236,14 @@ fun UpdateAsk(onClose: () -> Unit) {
     if (news == null) return
     val items by DownloadStore.items.collectAsState()
     val active = items.filter { it.status.isActive }
+    val way = Link.transfers.collectAsState().value.firstOrNull { !it.phase.over }
     val stuck = active.firstOrNull { !it.resumable && it.kind == Kind.HTTP && it.downloadedBytes > 0 }
     Ask(Icons.Rounded.SystemUpdateAlt, "Update to Surge ${news.version}?", onClose, buttons = {
         TextBtn("Later", onClick = onClose)
-        TextBtn("Restart now") { onClose(); installUpdate() }
+        TextBtn("Restart now", enabled = way == null) { onClose(); installUpdate() }
     }) {
         AskText("Surge closes, updates itself and opens again. This takes less than a minute." + when {
+            way != null -> if (way.sending) " First, the download on its way to ${Link.nameOf(way.device)} has to arrive there." else " First, the download from ${Link.nameOf(way.device)} has to arrive."
             stuck != null -> " “${stuck.fileName}” comes from a server that can't continue a stopped download, so better wait until it's finished."
             active.isNotEmpty() -> " Your downloads go on afterwards."
             else -> ""

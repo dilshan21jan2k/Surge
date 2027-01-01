@@ -87,8 +87,10 @@ import com.surge.dm.engine.Notifier
 import com.surge.dm.engine.Shutdown
 import com.surge.dm.engine.Updates
 import com.surge.dm.engine.TorrentEngine
+import com.surge.dm.engine.link.Link
 import com.surge.dm.ui.components.*
 import com.surge.dm.ui.theme.bar
+import com.surge.dm.ui.theme.online
 import com.surge.dm.util.extractUrl
 import com.surge.dm.util.formatSpeed
 import kotlinx.coroutines.delay
@@ -177,7 +179,7 @@ private fun Density.listWidth(home: Int, pane: Float): Int {
 @Composable
 private fun Home(pane: () -> Float, modifier: Modifier) = Steps({ if (it >= BOTH) 1 else 0 }, modifier) { step ->
     val id = Ui.details
-    if (step == 0 && id != null) { Details(id, Modifier.fillMaxSize()); return@Steps }
+    if (step == 0 && id != null) { Box { Details(id, Modifier.fillMaxSize()); Corners(Modifier.fillMaxSize()) { } }; return@Steps }
     // They stay until they have slid out.
     val there by remember { derivedStateOf { Ui.details != null || pane() > 0.001f } }
     val last = remember { LongArray(1) }
@@ -185,7 +187,7 @@ private fun Home(pane: () -> Float, modifier: Modifier) = Steps({ if (it >= BOTH
     Layout({
         Box(Modifier.sheet()) {
             Downloads(Modifier.fillMaxSize())
-            AddButton(Modifier.align(Alignment.BottomEnd))
+            Corners(Modifier.fillMaxSize()) { AddButton(Modifier) }
         }
         if (step == 1 && there && last[0] != 0L) {
             Grip(Columns.details, "Width of the details", Modifier, 48.dp)
@@ -198,6 +200,20 @@ private fun Home(pane: () -> Float, modifier: Modifier) = Steps({ if (it >= BOTH
         val grip = m.getOrNull(1)?.measure(Constraints.fixed(edge, h))
         val details = m.getOrNull(2)?.measure(Constraints.fixed(with(Columns.details) { width(c.maxWidth - edge, LIST.roundToPx()) }, h))
         layout(c.maxWidth, h) { list.place(0, 0); grip?.place(w, 0); details?.place(w + edge, 0) }
+    }
+}
+
+/** At the bottom: on the right the button, and on the left for a moment what came from another device, beside it or above it. */
+@Composable
+private fun Corners(modifier: Modifier, button: @Composable () -> Unit) = Layout({ Box { button() }; Box { LinkNotice() } }, modifier) { m, c ->
+    val b = m[0].measure(Constraints())
+    val edge = 16.dp.roundToPx()
+    val beside = c.maxWidth - b.width - edge
+    val fits = beside >= 300.dp.roundToPx()
+    val n = m[1].measure(Constraints(maxWidth = minOf(if (fits) beside else c.maxWidth - 2 * edge, 400.dp.roundToPx()).coerceAtLeast(0)))
+    layout(c.maxWidth, c.maxHeight) {
+        b.place(c.maxWidth - b.width, c.maxHeight - b.height)
+        n.place(edge, c.maxHeight - n.height - edge - if (fits || b.height == 0) 0 else b.height - edge)
     }
 }
 
@@ -250,7 +266,7 @@ private fun Side(open: Boolean, far: () -> Float) = Box(Modifier.fillMaxHeight()
     val each = remember { mutableIntStateOf(0) }
     val end = remember { mutableIntStateOf(0) }
     val lower = remember { mutableIntStateOf(0) }
-    Column(Modifier.fillMaxSize().padding(top = 4.dp, bottom = EDGE).layout { m, c -> end.intValue = c.maxHeight / 13; val p = m.measure(c); layout(p.width, p.height) { p.place(0, 0) } }) {
+    Column(Modifier.fillMaxSize().padding(top = 4.dp, bottom = EDGE).layout { m, c -> end.intValue = c.maxHeight / 14; val p = m.measure(c); layout(p.width, p.height) { p.place(0, 0) } }) {
         Box(Modifier.weight(1f).layout { m, c ->
             val least = LOW.toPx()
             lower.intValue = (c.maxHeight - least * Type.entries.size).toInt().coerceIn(0, LOWER.roundToPx())
@@ -262,8 +278,11 @@ private fun Side(open: Boolean, far: () -> Float) = Box(Modifier.fillMaxHeight()
         }
         Total(open)
         NewVersion(open, far) { end.intValue }
-        Nav(Icons.Rounded.Settings, "Settings", Ui.settings, open, far, { end.intValue }) { Ui.openSettings() }
         Nav(Icons.Rounded.PowerSettingsNew, "Shut down", false, open, far, { end.intValue }) { Ui.close() }
+        val near by Link.near.collectAsState()
+        val devices = Ui.settings && Ui.page == Page.DEVICES
+        Nav(Icons.Rounded.Devices, "Connected devices", devices, open, far, { end.intValue }, dot = near.isNotEmpty(), hint = if (near.isEmpty()) "Connect a device" else "Connected with ${near.joinToString { it.name }}") { Ui.openDevices() }
+        Nav(Icons.Rounded.Settings, "Settings", Ui.settings && !devices, open, far, { end.intValue }) { Ui.openSettings() }
     }
     if (open) Grip(
         "Width of the side bar", { sideFrom = Columns.side }, { by -> Columns.side = (sideFrom + by / sideDensity).roundToInt().coerceIn(Columns.SIDE_LEAST, Columns.SIDE_MOST) },
@@ -277,14 +296,15 @@ private var sideDensity = 1f
 
 /** One line of the side bar: an icon, with its word beside it as far as there is room. Without, the word shows when the mouse waits on it. */
 @Composable
-private fun Nav(icon: ImageVector, text: String, on: Boolean, open: Boolean, far: () -> Float, room: () -> Int, strong: Boolean = false, onClick: () -> Unit) = Hint(text, on = !open) {
+private fun Nav(icon: ImageVector, text: String, on: Boolean, open: Boolean, far: () -> Float, room: () -> Int, strong: Boolean = false, dot: Boolean = false, hint: String = text, onClick: () -> Unit) = Hint(hint, on = !open || dot) {
     val touch = remember { MutableInteractionSource() }
     val back by animateColorAsState(if (strong) scheme.primary else if (on) scheme.secondaryContainer.on(scheme.bar) else Color.Transparent, label = "nav")
-    val tint = if (strong) scheme.onPrimary else if (on) scheme.onSecondaryContainer else scheme.onSurfaceVariant
+    val tint = if (strong) scheme.onPrimary else if (dot) scheme.primary else if (on) scheme.onSecondaryContainer else scheme.onSurfaceVariant
     Layout({
         Box(Modifier.clip(CircleShape).background(back).indication(touch, androidx.compose.material3.ripple()))
-        Ic(icon, 23, tint)
-        Txt(text, 14, if (on || strong) 600 else 500, tint, max = 1, modifier = Modifier.graphicsLayer { alpha = ((far() - 0.45f) / 0.55f).coerceIn(0f, 1f) })
+        // Something is connected: a dot at its corner, with a little of the bar around it.
+        Box { Ic(icon, 23, tint); if (dot) Box(Modifier.align(Alignment.TopEnd).offset(4.dp, (-3).dp).size(11.dp).background(if (on) back else scheme.bar, CircleShape).padding(2.dp).background(scheme.online, CircleShape)) }
+        Txt(text, 14, if (on || strong) 600 else 500, if (dot && !on) scheme.onSurfaceVariant else tint, max = 1, modifier = Modifier.graphicsLayer { alpha = ((far() - 0.45f) / 0.55f).coerceIn(0f, 1f) })
     }, if (strong) Modifier.clickable(touch, null, role = Role.Button, onClick = onClick) else Modifier.selectable(on, touch, null, role = Role.Tab, onClick = onClick)) { m, c ->
         val w = c.maxWidth
         val side = 12.dp.roundToPx(); val middle = RAIL.roundToPx() / 2; val gap = 14.dp.roundToPx()
@@ -436,7 +456,12 @@ private fun Overs() {
         Over.Creator -> CreatorCard(close)
         is Over.Crash -> CrashAsk(o.report, close)
         Over.Update -> UpdateAsk(close)
+        is Over.ShowCode -> key(o) { ShowCode(close, o.preview) }
+        Over.TypeCode -> TypeCode(close)
+        is Over.Send -> key(o) { SendDownloads(o.ids, close) }
+        is Over.Transfers -> key(o) { Transfers(o.ids, close) }
     }
+    LinkQuestion()
     val count by Shutdown.countdown.collectAsState()
     count?.let { CountdownAsk(it) }
     if (Ui.leaving) Leave { Ui.leaving = false }
@@ -518,7 +543,7 @@ private fun addTorrents(files: List<File>) = kotlin.concurrent.thread(name = "to
 fun keys(e: KeyEvent, frame: Frame): Boolean {
     if (e.type != KeyEventType.KeyDown) return false
     Sheets.menus.lastOrNull()?.let { close -> if (e.key == Key.Escape) close(); return e.key == Key.Escape }
-    if (Ui.over != null || Ui.leaving || Shutdown.countdown.value != null) return false
+    if (Ui.over != null || Ui.leaving || Shutdown.countdown.value != null || Link.question.value != null) return false
     val ctrl = e.isCtrlPressed || e.isMetaPressed
     if (Ui.settings) {
         when {

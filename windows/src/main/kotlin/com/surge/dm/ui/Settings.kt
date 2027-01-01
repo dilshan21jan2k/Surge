@@ -96,6 +96,7 @@ enum class Page(val title: String, val icon: ImageVector, val about: String, val
     WINDOWS("Windows", Icons.Rounded.DesktopWindows, "Links and startup", "Interface"),
     DOWNLOADS("Downloads", Icons.Rounded.Download, "Connections, queue and retries", "Downloading"),
     NETWORK("Network", Icons.Rounded.Wifi, "Speed limit and hotspots", "Downloading"),
+    DEVICES("Connected devices", Icons.Rounded.Devices, "Your phone and other PCs", "Downloading"),
     SCHEDULE("Scheduling", Icons.Rounded.Schedule, "Start, stop and shut down", "Automation"),
     STORAGE("Storage", Icons.Rounded.SdCard, "Download location and space", "Storage & files"),
     TORRENTS("Torrents", Icons.Rounded.Hub, "Peers, order and seeding", "Storage & files"),
@@ -108,7 +109,9 @@ private val FIND = listOf(
     "Magnet links" to Page.WINDOWS, ".torrent files" to Page.WINDOWS, "Copied links" to Page.WINDOWS, "Start with Windows" to Page.WINDOWS,
     "Connections per download" to Page.DOWNLOADS, "Downloads at the same time" to Page.DOWNLOADS, "Smart splitting" to Page.DOWNLOADS, "Keep the computer awake" to Page.DOWNLOADS,
     "Retry automatically" to Page.DOWNLOADS, "Continue after a restart" to Page.DOWNLOADS, "Retry attempts" to Page.DOWNLOADS, "Notifications" to Page.DOWNLOADS, "Media sites" to Page.DOWNLOADS, "Site support" to Page.DOWNLOADS,
-    "Speed limit" to Page.NETWORK, "Metered networks" to Page.NETWORK, "Start downloads at" to Page.SCHEDULE, "Stop and shut down at" to Page.SCHEDULE, "When downloads finish" to Page.SCHEDULE, "Turn off the computer" to Page.SCHEDULE,
+    "Speed limit" to Page.NETWORK, "Metered networks" to Page.NETWORK,
+    "Connect a device" to Page.DEVICES, "Show code" to Page.DEVICES, "Type code" to Page.DEVICES, "Receive without asking" to Page.DEVICES, "Received downloads" to Page.DEVICES, "Name of this PC" to Page.DEVICES, "Send to phone or PC" to Page.DEVICES,
+    "Start downloads at" to Page.SCHEDULE, "Stop and shut down at" to Page.SCHEDULE, "When downloads finish" to Page.SCHEDULE, "Turn off the computer" to Page.SCHEDULE,
     "Download location" to Page.STORAGE, "Free space" to Page.STORAGE, "Clear finished" to Page.STORAGE, "Peer connections" to Page.TORRENTS, "Sequential download" to Page.TORRENTS, "Seeding" to Page.TORRENTS,
     "Check for updates" to Page.UPDATES, "Download updates automatically" to Page.UPDATES, "What's new" to Page.UPDATES,
     "Version" to Page.ABOUT, "Privacy" to Page.ABOUT, "Licenses" to Page.ABOUT, "Report a problem" to Page.ABOUT, "Suggest an idea" to Page.ABOUT,
@@ -200,7 +203,7 @@ private fun Entry(icon: ImageVector, title: String, text: String, index: Int, co
 }
 
 @Composable
-private fun Line(icon: ImageVector, title: String, text: String?, soft: Color = scheme.onSurfaceVariant, front: Color = LocalContentColor.current, tight: Boolean = false, modifier: Modifier = Modifier, trailing: (@Composable () -> Unit)? = null) = Row(
+internal fun Line(icon: ImageVector, title: String, text: String?, soft: Color = scheme.onSurfaceVariant, front: Color = LocalContentColor.current, tight: Boolean = false, modifier: Modifier = Modifier, trailing: (@Composable () -> Unit)? = null) = Row(
     modifier.fillMaxWidth().heightIn(min = if (tight) LINE else 64.dp).padding(horizontal = 18.dp, vertical = if (tight) 8.dp else 14.dp), Arrangement.spacedBy(18.dp), Alignment.CenterVertically,
 ) {
     Ic(icon, 24, soft)
@@ -227,6 +230,7 @@ private fun SettingsPage(page: Page, modifier: Modifier, back: Boolean) = Column
                         Page.WINDOWS -> Windows()
                         Page.DOWNLOADS -> DownloadsPage()
                         Page.NETWORK -> Network()
+                        Page.DEVICES -> DevicesPage()
                         Page.SCHEDULE -> Schedule()
                         Page.STORAGE -> StoragePage()
                         Page.TORRENTS -> Torrents()
@@ -247,7 +251,7 @@ private fun OnOff(on: Boolean, onChange: (Boolean) -> Unit) = Switch(
     on, onChange, thumbContent = if (on) ({ Ic(Icons.Rounded.Check, 16, scheme.primary) }) else null,
 )
 
-private fun Cards.switch(pref: BoolPref, icon: ImageVector, title: String, text: String, then: (Boolean) -> Unit = {}) = card { i, n ->
+internal fun Cards.switch(pref: BoolPref, icon: ImageVector, title: String, text: String, then: (Boolean) -> Unit = {}) = card { i, n ->
     val on by pref.flow.collectAsState()
     val set = { v: Boolean -> pref.set(v); then(v) }
     GroupCard(i, n, Modifier.semantics { toggleableState = ToggleableState(on) }, onClick = { set(!on) }) { Line(icon, title, text) { OnOff(on, set) } }
@@ -513,7 +517,7 @@ private fun StoragePage() {
                 }
             }
         } }
-        card { i, n -> GroupCard(i, n, onClick = { DownloadStore.removeCompleted(); Notifier.say("Finished downloads cleared from the list") }) { Line(Icons.Rounded.DeleteSweep, "Clear finished from list", "Files stay on your computer") } }
+        card { i, n -> GroupCard(i, n, onClick = { DownloadStore.removeCompleted { DownloadEngine.isLent(it.id) }; Notifier.say("Finished downloads cleared from the list") }) { Line(Icons.Rounded.DeleteSweep, "Clear finished from list", "Files stay on your computer") } }
     }
 }
 
@@ -610,6 +614,7 @@ fun PrivacyCard(onClose: () -> Unit) = Ask(Icons.Rounded.Shield, "Privacy", onCl
             "Surge has no ads, no analytics and no accounts, and collects nothing about you. It only connects to the sites, servers and peers behind the links you add. Copied links are looked at on this computer only, and nothing is kept unless you choose Download.\n\n" +
                 "To find the files on a page, it opens the page in a hidden browser (the Edge or Chrome on this computer) that forgets everything before the next one. For video and music sites it asks the site directly, without an account, and for a Spotify link it asks Spotify for the song's name and looks for that on YouTube Music. " +
                 "Preview pictures come from the site or from the file itself. Your download list stays on this computer.\n\n" +
+                "If you connect another device, the downloads you send to it go straight there through your own network, encrypted.\n\n" +
                 "Once a day Surge asks its page on GitHub if there is a newer version, and the program that reads the sites (yt-dlp) gets its updates from GitHub too. If you report a problem, Surge opens a form there that is filled in without links, file names or folders. Nothing is sent before you press the button on that page, and everybody can read it afterwards.",
         )
     }
@@ -629,6 +634,7 @@ private val LICENSES = listOf(
     "Kotlin and kotlinx.coroutines" to "Apache 2.0",
     "OkHttp and Okio" to "Apache 2.0",
     "jsoup" to "MIT",
+    "ZXing (codes that connect two devices)" to "Apache 2.0",
     "JSON-java" to "Public domain",
     "yt-dlp and yt-dlp-ejs (media sites)" to "Unlicense, with parts under MIT and ISC",
     "Python" to "Python Software Foundation License 2",

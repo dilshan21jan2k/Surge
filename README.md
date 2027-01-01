@@ -39,6 +39,12 @@ Android 10 and newer
 - Songs get their title, artist and cover.
 - Keeps the full-size preview picture too, if you want it.
 
+**Between your devices**
+- Moves a download to another device in the same Wi-Fi: from PC to phone and back, between two PCs or between two phones.
+- A half-finished one goes on there from where it was, and nothing is fetched twice.
+- Connect two devices once, with a code to scan or six digits to type. From then on they find each other.
+- Goes straight through your own network, encrypted. Nothing passes through the internet.
+
 **Colors and updates**
 - Material You, light or dark, in the colors of your wallpaper if you like.
 - Updates itself: new versions are fetched in the background, and installed when you say so.
@@ -89,7 +95,6 @@ Get-FileHash .\SurgeSetup.exe
 - Share a link with Surge from any app, and it shows what can be saved.
 - Downloads go on with the screen off, all night if they have to.
 - Can wait for Wi-Fi, so that nothing uses up your mobile data.
-- Connects with your other devices in the same Wi-Fi: move a download to another phone, even a half-finished one, and it goes on there from where it was.
 
 ### Install on Android
 

@@ -291,9 +291,9 @@ fun Sheet(onClose: () -> Unit, width: Dp, modifier: Modifier = Modifier, color: 
 
 /** A question, or something to read. */
 @Composable
-fun Ask(icon: ImageVector, title: String, onClose: () -> Unit, clickOutside: Boolean = true, buttons: @Composable RowScope.() -> Unit, body: @Composable ColumnScope.() -> Unit) = Sheet(onClose, 440.dp, clickOutside = clickOutside) {
+fun Ask(icon: ImageVector, title: String, onClose: () -> Unit, clickOutside: Boolean = true, buttons: @Composable RowScope.() -> Unit, lead: (@Composable () -> Unit)? = null, body: @Composable ColumnScope.() -> Unit) = Sheet(onClose, 440.dp, clickOutside = clickOutside) {
     Column(Modifier.padding(24.dp)) {
-        Ic(icon, 24, scheme.secondary, Modifier.align(Alignment.CenterHorizontally))
+        Box(Modifier.align(Alignment.CenterHorizontally).height(24.dp), Alignment.Center) { if (lead != null) Box(Modifier.requiredSize(32.dp)) { lead() } else Ic(icon, 24, scheme.secondary) }
         Txt(title, 24, 600, line = 32, align = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 14.dp))
         CompositionLocalProvider(LocalContentColor provides scheme.onSurfaceVariant, LocalTextStyle provides LocalTextStyle.current.merge(TextStyle(fontSize = 15.sp, lineHeight = 21.sp))) {
             Column(Modifier.weight(1f, fill = false), content = body)

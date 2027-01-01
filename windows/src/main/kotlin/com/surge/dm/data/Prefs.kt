@@ -113,6 +113,13 @@ object Prefs {
     val progressWidth = IntPref("progressWidth", 0)
     val addedWidth = IntPref("addedWidth", 0)
 
+    /** What other devices call this one. Empty: the name that Windows gave it. */
+    val deviceName = StringPref("deviceName", "")
+    /** Take what linked devices send without asking first. */
+    val receiveFreely = BoolPref("receiveFreely", true)
+    /** Where that goes. Empty: where downloads go. */
+    val receiveDir = StringPref("receiveDir", "")
+
     val torrentConnections = IntPref("torrentConnections", 200)
     val sequential = BoolPref("sequential", false)
 

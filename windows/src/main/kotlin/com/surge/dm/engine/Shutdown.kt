@@ -2,6 +2,7 @@ package com.surge.dm.engine
 
 import com.surge.dm.data.DownloadStore
 import com.surge.dm.data.Prefs
+import com.surge.dm.engine.link.Link
 import com.surge.dm.engine.youtube.YtDlp
 import com.surge.dm.platform.Context
 import com.surge.dm.platform.SystemClock
@@ -64,6 +65,7 @@ object Shutdown {
         val app = ctx.applicationContext
         _closing.value = true // the windows go at once; the rest takes a moment
         scope.launch {
+            Link.close()
             DownloadEngine.stopAll(hold = keep)
             // A download being saved under its name takes a moment (longer with a checksum to verify).
             repeat(600) { if (DownloadEngine.saving) delay(100) }
@@ -102,7 +104,13 @@ object Shutdown {
         if (reason == Reason.SCHEDULED_STOP) {
             DownloadEngine.stopAll(hold = true)
             TorrentEngine.stopAllSeeding()
-            if (visible) count(ctx, reason, 1) else now(ctx, keep = true, reason)
+            fun close() = if (visible) count(ctx, reason, 1) else now(ctx, keep = true, reason)
+            // What is on its way to or from another device still gets there.
+            if (!Link.busy) close() else scope.launch {
+                while (Link.busy) delay(1000)
+                DownloadEngine.stopAll(hold = true)
+                if (!started) close()
+            }
         } else count(ctx, reason, Prefs.whenDone.value)
     }
 

@@ -6,6 +6,7 @@ import com.surge.dm.data.*
 import com.surge.dm.engine.Updates
 import com.surge.dm.engine.*
 import com.surge.dm.engine.grab.*
+import com.surge.dm.engine.link.*
 import com.surge.dm.platform.Context
 import com.surge.dm.ui.*
 import com.surge.dm.ui.theme.SurgeTheme
@@ -141,8 +142,36 @@ object Look {
             }
             window("w-torrent", 1360, 800, mouse = Mouse(1060f, 500f, wheel = 24f)) { page { Ui.details = 2 } }
             window("w-song", 1360, 800) { page { Prefs.theme.set(2); Ui.details = 7 } }
-            window("w-update", 1360, 800) { page { Updates.setForTests(Updates.State.Ready(Updates.News("1.0.8", "", 1, "", listOf("The link of one video on Facebook, Instagram, TikTok or YouTube shows that video and its sound, and nothing else.", "Posts with photos on Facebook, Instagram and TikTok: choose the ones you want.", "Several files that start together no longer fail when their folder is new.")))); Ui.over = Over.Update } }
+            window("w-update", 1360, 800) { page { Updates.setForTests(Updates.State.Ready(Updates.News("1.0.9", "", 1, "", listOf("Connect your devices: in the same Wi-Fi, downloads move between PC and phone, or between two PCs, and go on there from where they were.", "Open \"Connected devices\" above \"Settings\" to begin. A phone needs Surge 1.0.31.", "You choose whether a download moves or stays here too.", "Everything goes straight from one device to the other, encrypted.")))); Ui.over = Over.Update } }
             window("w-settings", 1360, 800) { page { Ui.openSettings() } }
+        }
+        // Linked devices. What goes on is only said so: nothing is sent.
+        if (want.any { it.startsWith("l-") }) {
+            val phone = Device("aa", "Pixel 8", Device.PHONE, since = 1); val pc = Device("bb", "Living room PC", Device.PC, since = 1)
+            val code = Invitation("3f".repeat(32), "Home PC", listOf("192.168.1.23", "10.0.0.5"), 47821, "q83vEjRWeJASNFZ4mrze8A", "482913", 0)
+            fun move(f: (Transfer) -> Transfer = { it }) = f(Transfer("t1", "aa", "ubuntu-24.04.3-desktop-amd64.iso", sending = true, move = true, itemId = 1, phase = Phase.MOVING, done = (2.1 * GB).toLong(), total = (3.6 * GB).toLong(), speed = (41.2 * MB).toLong()))
+            fun linked(name: String, devices: List<Device> = listOf(phone), near: List<Device> = devices, transfers: List<Transfer> = emptyList(), notice: Link.Notice? = null, question: Link.Question? = null, invitation: Invitation? = null, w: Int = 1240, h: Int = 792, frames: Int = 90, mouse: Mouse? = null, before: () -> Unit = {}) {
+                if (want.none { name.startsWith(it) }) return
+                Link.setForTests(devices, near, transfers, notice, question, invitation)
+                transfers.filter { it.sending && it.phase != Phase.WAITING }.forEach { t -> DownloadStore.update(t.itemId) { if (it.status == Status.COMPLETED) it else it.copy(status = Status.PAUSED, speed = 0) } }
+                window(name, w, h, frames, mouse) { Prefs.colors.set("slate"); before() }
+                Link.setForTests(); DownloadStore.items.value.forEach { DownloadStore.remove(it.id) }; fill(Prefs.downloadDir.value)
+            }
+            fun page() { Ui.openSettings(); Ui.page = com.surge.dm.ui.Page.DEVICES; Ui.inPage = true }
+            linked("l-set-none", emptyList()) { page() }; linked("l-set-two", listOf(phone, pc), listOf(phone)) { page() }; linked("l-set-gone", listOf(phone.copy(gone = true)), emptyList()) { page(); Prefs.theme.set(2) }
+            linked("l-set-small", emptyList(), w = 640, h = 480) { page() }; linked("l-set-one") { page(); Prefs.deviceName.set("Study PC") }
+            fun codes(t: Int = 1) { page(); Prefs.theme.set(t); Ui.over = Over.ShowCode(true) }
+            linked("l-code", emptyList(), invitation = code) { codes() }; linked("l-code-dark", invitation = code) { codes(2) }; linked("l-code-small", emptyList(), invitation = code, w = 640, h = 480) { codes() }; linked("l-code-none", emptyList()) { codes() }
+            linked("l-type", emptyList()) { page(); Ui.over = Over.TypeCode }
+            linked("l-list") { Ui.details = 1 }; linked("l-list-full", w = 1920, h = 1032) { Ui.details = 1 }; linked("l-list-dark") { Ui.details = 7; Prefs.theme.set(2) }; linked("l-list-rail") { Prefs.sideOpen.set(false) }; linked("l-selected", mouse = Mouse(280f, 340f, click = true)); linked("l-selected-small", w = 640, h = 560, mouse = Mouse(120f, 250f, click = true)); linked("l-details-two", listOf(phone, pc)) { Ui.details = 1 }
+            linked("l-send") { Ui.details = 1; Ui.over = Over.Send(listOf(1)) }; linked("l-send-done") { Ui.details = 10; Ui.over = Over.Send(listOf(10)) }; linked("l-send-many", listOf(phone, pc)) { Ui.over = Over.Send(listOf(1, 2, 4)) }; linked("l-send-none") { Prefs.theme.set(2); Ui.over = Over.Send(listOf(6)) }
+            linked("l-send-away", near = emptyList()) { Ui.over = Over.Send(listOf(4)) }; linked("l-send-small", listOf(phone, pc), w = 640, h = 480) { Ui.over = Over.Send(listOf(4)) }
+            linked("l-way", transfers = listOf(move())) { Ui.details = 1 }; linked("l-way-full", transfers = listOf(move()), w = 1920, h = 1032) { Ui.details = 1 }; linked("l-way-two", transfers = listOf(move(), Transfer("t2", "aa", "blender", true, true, itemId = 4))) { Prefs.theme.set(2) }
+            linked("l-way-narrow", transfers = listOf(move()), w = 640, h = 560); linked("l-way-none", transfers = listOf(move { it.copy(sending = false, itemId = 0) })) { Ui.list(Type.ARCHIVES); Ui.query = "zzz" }
+            linked("l-steps", transfers = listOf(move())) { Ui.details = 1; Ui.over = Over.Transfers(listOf("t1")) }; linked("l-steps-failed", transfers = listOf(move { it.copy(phase = Phase.FAILED, error = "Pixel 8 doesn't have enough space. It needs 3.60 GB, and 1.20 GB are free.") })) { Ui.over = Over.Transfers(listOf("t1")) }
+            val arrived = Link.Notice("3.60 GB arrived from Pixel 8", "Downloading the other 2.30 GB", 1); val failed = Link.Notice("Not sent to Pixel 8", "Pixel 8 doesn't have enough space. It needs 3.60 GB, and 1.20 GB are free.", 1, good = false)
+            linked("l-notice", notice = arrived) { Ui.details = 1 }; linked("l-notice-full", notice = arrived, w = 1920, h = 1032) { Ui.details = 1 }; linked("l-notice-small", notice = failed, w = 640, h = 560); linked("l-notice-dark", notice = failed) { Prefs.theme.set(2) }
+            linked("l-ask", question = Link.Question(phone, "ubuntu-24.04.3-desktop-amd64.iso", (3.6 * GB).toLong(), false)); linked("l-leave", transfers = listOf(move())) { Ui.leaving = true }
         }
         // Posts with photos to choose from. "-tick": one of them is clicked.
         if (want.any { it.startsWith("ph-") }) {

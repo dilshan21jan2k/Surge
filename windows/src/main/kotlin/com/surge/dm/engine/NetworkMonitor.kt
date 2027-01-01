@@ -1,5 +1,6 @@
 package com.surge.dm.engine
 
+import com.surge.dm.engine.link.Link
 import com.surge.dm.platform.Context
 import com.surge.dm.platform.Win
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,6 +22,7 @@ object NetworkMonitor {
                 Thread.sleep(1200) // several come at once
                 look()
                 onChange()
+                Link.networkChanged()
             }
         }
         thread(name = "network cost", isDaemon = true) { while (true) { Thread.sleep(10_000); if (look()) onChange() } }

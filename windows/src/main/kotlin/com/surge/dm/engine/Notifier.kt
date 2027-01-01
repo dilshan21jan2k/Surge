@@ -1,7 +1,9 @@
 package com.surge.dm.engine
 
 import com.surge.dm.data.DownloadItem
+import com.surge.dm.data.DownloadStore
 import com.surge.dm.data.Prefs
+import com.surge.dm.engine.link.Link
 import com.surge.dm.platform.Context
 import com.surge.dm.platform.Win
 import com.surge.dm.util.formatBytes
@@ -50,6 +52,13 @@ object Notifier {
     @Suppress("UNUSED_PARAMETER")
     fun failed(ctx: Context, item: DownloadItem, reason: String) =
         show(Notice("Download failed", item.fileName.ifBlank { item.host }, reason, item, actions = listOf("Retry" to NoticeAction.RETRY, "Details" to NoticeAction.SHOW), click = NoticeAction.SHOW, ms = 20_000))
+
+    /** Something from a linked device, while Surge's window isn't to be seen. */
+    @Suppress("UNUSED_PARAMETER")
+    fun link(ctx: Context, n: Link.Notice) {
+        val item = n.itemId?.let(DownloadStore::get)
+        show(Notice("Connected devices", n.title, n.text, item, click = if (item != null) NoticeAction.SHOW else NoticeAction.OPEN_SURGE, ms = if (n.good) 14_000 else 20_000))
+    }
 
     /** What to say when Surge has shut down by itself, the next time it opens. */
     fun stoppedBySchedule(ctx: Context) {

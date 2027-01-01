@@ -44,7 +44,7 @@ object DownloadStore {
         scope.launch {
             while (true) {
                 delay(1500)
-                if (dirty) { dirty = false; write() }
+                if (dirty) { dirty = false; runCatching { write() }.onFailure { dirty = true } }
             }
         }
     }
@@ -66,8 +66,8 @@ object DownloadStore {
         saveNow()
     }
 
-    fun removeCompleted() {
-        _items.update { list -> list.filterNot { it.status == Status.COMPLETED } }
+    fun removeCompleted(keep: (DownloadItem) -> Boolean = { false }) {
+        _items.update { list -> list.filterNot { it.status == Status.COMPLETED && !keep(it) } }
         saveNow()
     }
 
@@ -78,14 +78,17 @@ object DownloadStore {
         runCatching { write() }
     }
 
+    /** The same, and it has really reached the storage. False if that didn't work. */
+    fun secure(): Boolean = runCatching { dirty = false; write() }.onFailure { dirty = true }.isSuccess
+
     private fun saveNow() {
         dirty = false
-        scope.launch { write() }
+        scope.launch { runCatching { write() }.onFailure { dirty = true } }
     }
 
     private fun write() = synchronized(writeLock) {
         val arr = JSONArray()
         _items.value.forEach { arr.put(it.toJson()) }
-        runCatching { file.replaceText(arr.toString()) }.onFailure { dirty = true }
+        file.replaceText(arr.toString()) // on the disk, or the old list stays
     }
 }

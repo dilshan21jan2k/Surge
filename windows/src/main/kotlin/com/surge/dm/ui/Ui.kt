@@ -40,6 +40,13 @@ sealed interface Over {
     class Crash(val report: CrashLog.Report) : Over
     /** A new version is ready. */
     data object Update : Over
+    /** This PC's code, for another device to scan or type. */
+    class ShowCode(val preview: Boolean = false) : Over
+    data object TypeCode : Over
+    /** What of these downloads goes to another device. */
+    class Send(val ids: List<Long>) : Over
+    /** How downloads go to another device, or come from there. */
+    class Transfers(val ids: List<String>) : Over
 }
 
 /** What Surge's window shows. There is one window, and it can be asked for from the taskbar, a link or a pop-up. */
@@ -78,6 +85,7 @@ object Ui {
     fun showSmall() { if (!open) { small = true; open = true } }
     fun list(t: Type) { type = t; settings = false; query = "" }
     fun openSettings() { settings = true; inPage = false; find = "" }
+    fun openDevices() { openSettings(); page = Page.DEVICES; inPage = true }
     fun closeSettings() { settings = false }
     fun add(r: AddRequest = AddRequest()) { settings = false; over = Over.Add(r); show() }
     fun showDetails(id: Long) { list(Type.ALL); details = id; show() }

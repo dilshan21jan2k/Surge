@@ -6,6 +6,7 @@ import com.surge.dm.engine.DownloadEngine
 import com.surge.dm.engine.Scheduler
 import com.surge.dm.engine.Thumbs
 import com.surge.dm.engine.Updates
+import com.surge.dm.engine.link.Link
 import com.surge.dm.engine.youtube.Sites
 import com.surge.dm.engine.youtube.YouTube
 import com.surge.dm.platform.Context
@@ -29,6 +30,7 @@ object App {
         Thumbs.init(at)
         DownloadEngine.init(at)
         Updates.init(at)
+        Link.init(at)
         // The scheduled start and stop; and a start missed while the computer was off is made up for.
         Scheduler.onAppStart(at)
     }

@@ -44,6 +44,8 @@ import com.surge.dm.data.Status
 import com.surge.dm.engine.DownloadEngine
 import com.surge.dm.engine.NetworkMonitor
 import com.surge.dm.engine.TorrentEngine
+import com.surge.dm.engine.link.Link
+import com.surge.dm.engine.link.Phase
 import com.surge.dm.platform.Picture
 import com.surge.dm.platform.Pictures
 import com.surge.dm.ui.components.*
@@ -159,7 +161,10 @@ private fun Card(modifier: Modifier = Modifier, first: Boolean = false, content:
 
 @Composable
 private fun Now(item: DownloadItem, live: Live?, waiting: Boolean) = Card(first = true) {
-    val look = statusLook(item, live, waiting)
+    val sending = onItsWay()[item.id]
+    val leaving = sending?.takeIf { it.leaves }
+    val near by Link.near.collectAsState()
+    val look = if (leaving != null) sendingLook(leaving) else statusLook(item, live, waiting)
     val done = item.status == Status.COMPLETED
     Row(verticalAlignment = Alignment.Bottom) {
         Txt(if (done) "100%" else if (item.totalBytes > 0) "${(item.progress * 100).toInt()}%" else formatBytes(item.downloadedBytes), 44, 700, scheme.primary, 48, 1, Modifier.weight(1f))
@@ -168,6 +173,7 @@ private fun Now(item: DownloadItem, live: Live?, waiting: Boolean) = Card(first 
             Txt(
                 when {
                     item.status == Status.DOWNLOADING -> formatEta(item.totalBytes - item.downloadedBytes, item.speed) ?: look?.text ?: ""
+                    leaving != null -> look?.text ?: ""
                     done -> formatDate(item.completedAt)
                     else -> look?.text ?: ""
                 }, 13, color = scheme.onSurfaceVariant, line = 18, max = 1, numbers = true,
@@ -186,10 +192,13 @@ private fun Now(item: DownloadItem, live: Live?, waiting: Boolean) = Card(first 
         WavyProgress(if (item.status == Status.CONNECTING || item.status == Status.SAVING || moving && item.totalBytes <= 0) null else item.progress, moving, Modifier.padding(bottom = 16.dp))
     }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        mainAction(item)?.let { a -> Btn(a.label, a.icon, modifier = Modifier.weight(1f), onClick = a.run) }
-        if (item.retrying) Btn("", Icons.Rounded.Pause, Look.TONAL, hint = "Pause") { DownloadEngine.pause(item.id) }
+        if (leaving != null) Btn("Sending" + if (leaving.phase == Phase.MOVING && leaving.total > 0) " · ${(leaving.progress * 100).toInt()}%" else "…", Icons.Rounded.SyncAlt, modifier = Modifier.weight(1f)) { Ui.over = Over.Transfers(listOf(leaving.id)) }
+        else mainAction(item)?.let { a -> Btn(a.label, a.icon, modifier = Modifier.weight(1f), onClick = a.run) }
+        if (item.retrying && leaving == null) Btn("", Icons.Rounded.Pause, Look.TONAL, hint = "Pause") { DownloadEngine.pause(item.id) }
         Btn("", Icons.Rounded.FolderOpen, Look.OUTLINE, hint = "Show in folder") { showInFolder(item) }
     }
+    // Goes to a linked device, as long as one is there.
+    if (near.isNotEmpty() && sending == null && item.status != Status.SAVING) Btn(sendTo(near), sendIcon(near), Look.TONAL, modifier = Modifier.padding(top = 10.dp).fillMaxWidth()) { Ui.over = Over.Send(listOf(item.id)) }
     val t = live?.torrent
     if (done && t?.state == "Seeding") Btn("Stop seeding · ↑ ${formatSpeed(t.uploadRate)}", Icons.Rounded.CloudOff, Look.TONAL, modifier = Modifier.padding(top = 10.dp).fillMaxWidth()) { TorrentEngine.stopSeeding(item.id) }
 }

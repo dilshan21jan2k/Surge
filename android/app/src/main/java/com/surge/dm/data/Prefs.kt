@@ -95,6 +95,11 @@ object Prefs {
     val updateLater = StringPref("updateLater", "")
     val updateLaterAt = LongPref("updateLaterAt", 0)
 
+    /** Take what linked devices send without asking first. */
+    val receiveFreely = BoolPref("receiveFreely", true)
+    /** Where that goes. Empty: where downloads go. */
+    val receiveDir = StringPref("receiveDir", "")
+
     val torrentConnections = IntPref("torrentConnections", 200)
     val sequential = BoolPref("sequential", false)
 

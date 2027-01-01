@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
 
 /** All downloads, kept in memory and saved to a JSON file so progress survives restarts. */
 object DownloadStore {
@@ -39,7 +41,7 @@ object DownloadStore {
         scope.launch {
             while (true) {
                 delay(1500)
-                if (dirty) { dirty = false; write() }
+                if (dirty) { dirty = false; runCatching { write() } }
             }
         }
     }
@@ -61,8 +63,8 @@ object DownloadStore {
         saveNow()
     }
 
-    fun removeCompleted() {
-        _items.update { list -> list.filterNot { it.status == Status.COMPLETED } }
+    fun removeCompleted(keep: (DownloadItem) -> Boolean = { false }) {
+        _items.update { list -> list.filterNot { it.status == Status.COMPLETED && !keep(it) } }
         saveNow()
     }
 
@@ -73,16 +75,19 @@ object DownloadStore {
         runCatching { write() }
     }
 
+    /** The same, and it has really reached the storage. False if that didn't work. */
+    fun secure(): Boolean = runCatching { dirty = false; write(sync = true) }.isSuccess
+
     private fun saveNow() {
         dirty = false
-        scope.launch { write() }
+        scope.launch { runCatching { write() } }
     }
 
-    private fun write() = synchronized(writeLock) {
+    private fun write(sync: Boolean = false) = synchronized(writeLock) {
         val arr = JSONArray()
         _items.value.forEach { arr.put(it.toJson()) }
         val tmp = File(file.path + ".tmp")
-        tmp.writeText(arr.toString())
-        tmp.renameTo(file)
+        FileOutputStream(tmp).use { out -> out.write(arr.toString().toByteArray()); if (sync) out.fd.sync() }
+        if (!tmp.renameTo(file)) throw IOException("The list can't be saved")
     }
 }

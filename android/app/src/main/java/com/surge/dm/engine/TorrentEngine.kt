@@ -243,18 +243,21 @@ object TorrentEngine {
      * The saved state of a torrent. Null if there is none that can be relied on: then the files are checked. That also goes
      * for one that knows of much less than [had] bytes, see [forgotMuch].
      */
-    private fun readProgress(id: Long, hash: Sha1Hash, had: Long, ti: torrent_info): add_torrent_params? =
+    private fun readProgress(id: Long, hash: Sha1Hash, had: Long, ti: torrent_info): Known? =
         readState(progressFile(id), hash, had, ti, sameBoot = true) ?: readState(safeFile(id), hash, had, ti, sameBoot = false)
 
-    private fun readState(file: File, hash: Sha1Hash, had: Long, ti: torrent_info, sameBoot: Boolean): add_torrent_params? = runCatching {
+    private class Known(val params: add_torrent_params, val raw: ByteArray, val done: Long)
+
+    private fun readState(file: File, hash: Sha1Hash, had: Long, ti: torrent_info, sameBoot: Boolean): Known? = runCatching {
         val bytes = file.takeIf { it.isFile }?.readBytes()?.takeIf { it.size > STATE_HEAD } ?: return null
         val head = ByteBuffer.wrap(bytes, 0, STATE_HEAD)
         if (head.int != bootCount() && sameBoot) return null
         val done = head.long
         if (done >= 0 && forgotMuch(had, done, ti.total_size(), ti.piece_length())) return null
         val ec = error_code()
-        val p = libtorrent.read_resume_data_ex(Vectors.bytes2byte_vector(bytes.copyOfRange(STATE_HEAD, bytes.size)), ec)
-        p.takeIf { ec.value() == 0 && hash.toHex() in names(it.info_hashes) }
+        val raw = bytes.copyOfRange(STATE_HEAD, bytes.size)
+        val p = libtorrent.read_resume_data_ex(Vectors.bytes2byte_vector(raw), ec)
+        if (ec.value() == 0 && hash.toHex() in names(p.info_hashes)) Known(p, raw, done) else null
     }.getOrNull()
 
     /** Whether libtorrent knows so much less than was downloaded that looking through the files is better than fetching it again. */
@@ -274,7 +277,7 @@ object TorrentEngine {
         val ec = error_code()
         val torrent = libtorrent.load_torrent_file(file.path, ec, load_torrent_limits())
         if (ec.value() != 0) throw FatalDownloadException("The .torrent file is damaged. Add the torrent again.")
-        val known = readProgress(id, hash, DownloadStore.get(id)?.downloadedBytes ?: 0, torrent.ti_ptr())
+        val known = readProgress(id, hash, DownloadStore.get(id)?.downloadedBytes ?: 0, torrent.ti_ptr())?.params
         val p = known ?: torrent
         if (known != null) {
             known.set_ti(torrent.ti_ptr())
@@ -677,6 +680,85 @@ object TorrentEngine {
         TorrentStatus.State.FINISHED, TorrentStatus.State.SEEDING -> "Finishing"
         else -> "Starting"
     }
+
+    // ── To and from other devices (see engine/link) ──
+
+    /** A file of a torrent, and which places of it are here. Null: all of it, or nobody knows. */
+    data class PackedFile(val index: Int, val file: File, val places: List<LongRange>?)
+
+    /** A torrent to go on with elsewhere. [state] is what libtorrent knows about it, [done] how much of it that says is here. */
+    class Packed(val torrent: ByteArray, val state: ByteArray?, val done: Long, val files: List<PackedFile>)
+
+    /** Packs a torrent that is stopped. Null if it has no list of files yet. */
+    fun pack(item: DownloadItem, linkOnly: Boolean): Packed? {
+        // Its state was asked for when it was stopped. The answer comes in a moment.
+        val until = clock() + 10_000
+        while (item.infoHash != null && asked.containsKey(item.infoHash) && clock() < until) Thread.sleep(20)
+        val torrent = DownloadStore.get(item.id)?.torrentFile?.let(::File)?.takeIf { it.isFile } ?: return null
+        if (linkOnly) return Packed(torrent.readBytes(), null, -1, emptyList())
+        val ti = TorrentInfo(torrent)
+        val fs = ti.files()
+        val files = (0 until fs.numFiles()).filter { !fs.padFileAt(it) }.associateWith { File(item.dir, fs.filePath(it)) }
+        if (item.status == Status.COMPLETED) {
+            if (files.any { (i, f) -> f.length() != fs.fileSize(i) }) throw com.surge.dm.engine.link.LinkException("Not all files of ${item.fileName} are in their folder any more")
+            return Packed(torrent.readBytes(), null, -1, files.map { (i, f) -> PackedFile(i, f, null) })
+        }
+        val known = item.infoHash?.let { readProgress(item.id, Sha1Hash.parseHex(it), item.downloadedBytes, ti.swig()) }
+        if (known != null) {
+            val here = places(known.params, ti)
+            var at = 0
+            val packed = files.mapNotNull { (i, f) ->
+                val start = fs.fileOffset(i); val end = start + fs.fileSize(i)
+                while (at < here.size && here[at].last < start) at++
+                val own = ArrayList<LongRange>()
+                var k = at
+                while (k < here.size && here[k].first < end) { own += maxOf(here[k].first, start) - start..minOf(here[k].last, end - 1) - start; k++ }
+                if (f.exists()) PackedFile(i, f, own) else if (own.isEmpty()) null else PackedFile(i, f, null)
+            }
+            // A file is shorter than what should be in it: then libtorrent's word isn't worth anything.
+            if (packed.none { p -> p.places == null || p.places.isNotEmpty() && p.file.length() <= p.places.last().last }) return Packed(torrent.readBytes(), known.raw, known.done, packed)
+        }
+        // As they are. The other device looks through them.
+        return Packed(torrent.readBytes(), null, -1, files.filter { (_, f) -> f.length() > 0 }.map { (i, f) -> PackedFile(i, f, null) })
+    }
+
+    /** What of a torrent is here, as places in the long row that all its files make: whole pieces, and blocks of unfinished ones. */
+    private fun places(p: add_torrent_params, ti: TorrentInfo): List<LongRange> {
+        val size = ti.pieceLength().toLong(); val total = ti.totalSize()
+        val all = ArrayList<LongRange>()
+        val have = p.get_have_pieces()
+        for (i in 0 until minOf(have.size(), ti.numPieces())) if (have.get_bit(i)) all += i * size until minOf((i + 1) * size, total)
+        for ((i, blocks) in p.get_unfinished_pieces()) for (b in 0 until blocks.size()) if (blocks.get_bit(b)) {
+            val from = i * size + b * BLOCK
+            val to = minOf(from + BLOCK, (i + 1) * size, total)
+            if (from < to) all += from until to
+        }
+        Reference.reachabilityFence(p) // its lists are read up to here
+        all.sortBy { it.first }
+        val joined = ArrayList<LongRange>()
+        for (r in all) { val last = joined.lastOrNull(); if (last != null && r.first <= last.last + 1) joined[joined.lastIndex] = last.first..maxOf(last.last, r.last) else joined += r }
+        return joined
+    }
+
+    /** The parts in which torrents go from one to another. */
+    private const val BLOCK = 16 * 1024L
+
+    /** What a .torrent file says: its files below the folder where it's put, and the names that libtorrent gives it. */
+    class Plan(val name: String, val size: Long, val files: List<String>, val hashes: List<String>)
+
+    fun plan(torrent: ByteArray): Plan {
+        val ti = TorrentInfo(torrent)
+        return contents(ti).let { c -> Plan(c.name, c.size, c.files.map { it.first }, names(ti.infoHashes().swig())) }
+    }
+
+    /** A torrent has come from another device, and its files are on the storage. Returns where its .torrent file is now. */
+    fun takeIn(id: Long, torrent: ByteArray, state: ByteArray?, done: Long): String {
+        if (state != null) { writeProgress(progressFile(id), state, done); writeProgress(safeFile(id), state, done) }
+        return saveTorrentFile(id, torrent)
+    }
+
+    /** It didn't come after all. */
+    fun forget(id: Long) { forgetProgress(id); File(torrentsDir, "$id.torrent").delete() }
 
     suspend fun run(id: Long) {
         val item = DownloadStore.get(id) ?: return

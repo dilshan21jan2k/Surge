@@ -8,6 +8,11 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Devices
+import androidx.compose.material.icons.rounded.SyncAlt
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.foundation.layout.offset
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -107,7 +112,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.surge.dm.R
@@ -121,6 +130,10 @@ import com.surge.dm.data.Prefs
 import com.surge.dm.data.Status
 import com.surge.dm.engine.DownloadEngine
 import com.surge.dm.engine.NetworkMonitor
+import com.surge.dm.engine.link.Device
+import com.surge.dm.engine.link.Link
+import com.surge.dm.engine.link.Phase
+import com.surge.dm.engine.link.Transfer
 import com.surge.dm.ui.components.GroupCard
 import com.surge.dm.ui.components.PartitionBar
 import com.surge.dm.ui.components.SearchPill
@@ -152,7 +165,10 @@ private enum class Filter(val label: String) {
 }
 
 @Composable
-fun HomeScreen(onOpen: (Long) -> Unit, onSettings: () -> Unit, onAdd: () -> Unit) {
+fun HomeScreen(
+    onOpen: (Long) -> Unit, onSettings: () -> Unit, onAdd: () -> Unit, onDevices: () -> Unit = {},
+    onSend: (List<Long>) -> Unit = {}, onWatch: (List<String>) -> Unit = {},
+) {
     val items by DownloadStore.items.collectAsState()
     val stats by LiveStore.stats.collectAsState()
     val online by NetworkMonitor.online.collectAsState()
@@ -170,10 +186,15 @@ fun HomeScreen(onOpen: (Long) -> Unit, onSettings: () -> Unit, onAdd: () -> Unit
     val inProgress = visible.filter { it.status != Status.COMPLETED }.sortedWith(DownloadEngine.listOrder)
     val finished = visible.filter { it.status == Status.COMPLETED }.sortedByDescending { it.completedAt }
 
-    // Long-press a download in progress to select it; then tap to add or remove others.
+    // Long-press a download in progress to select it; then tap to add or remove others. Finished ones have it in their menu.
     var selected by remember { mutableStateOf(emptySet<Long>()) }
-    val chosen = selected.filterTo(mutableSetOf()) { id -> items.any { it.id == id && it.status != Status.COMPLETED } }
+    val chosen = selected.filterTo(mutableSetOf()) { id -> items.any { it.id == id } }
     val selecting = chosen.isNotEmpty()
+    fun toggle(id: Long) { selected = if (id in chosen) chosen - id else chosen + id }
+    // Downloads can go to a PC as soon as one is connected.
+    val near by Link.near.collectAsState()
+    val transfers = Link.transfers.collectAsState().value.filter { !it.phase.over }
+    val onItsWay = transfers.filter { it.sending }.associateBy { it.itemId }
     var confirmBulkDelete by remember { mutableStateOf(false) }
     BackHandler(selecting) { selected = emptySet() }
     var askShutdown by remember { mutableStateOf(false) }
@@ -215,6 +236,7 @@ fun HomeScreen(onOpen: (Long) -> Unit, onSettings: () -> Unit, onAdd: () -> Unit
             IconButton(onClick = { if (shutdownNeedsAsking()) askShutdown = true else Shutdown.now(ctx, keep = true) }) {
                 Icon(Icons.Rounded.PowerSettingsNew, "Shut down")
             }
+            DevicesButton(near, onDevices)
             IconButton(onClick = onSettings) { Icon(Icons.Rounded.Settings, "Settings") }
         },
         // The search bar and the filters under it stay put; the downloads scroll beneath them.
@@ -235,11 +257,17 @@ fun HomeScreen(onOpen: (Long) -> Unit, onSettings: () -> Unit, onAdd: () -> Unit
                     }
                 }
             }
+            // While downloads are selected, their actions take the place of the heading, and stay there for the finished ones too.
+            if (selecting) SelectionBar(
+                chosen, items, near, onDelete = { confirmBulkDelete = true }, onClear = { selected = emptySet() },
+                onSend = { onSend(visible.filter { it.id in chosen && it.id !in onItsWay }.map { it.id }.ifEmpty { chosen.toList() }); selected = emptySet() },
+            )
         },
         overlay = {
             AddButton(onAdd, Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 20.dp, bottom = AddButtonMargin))
         },
     ) {
+        if (transfers.isNotEmpty()) item(key = "transfers") { TransferBanner(transfers, Modifier.animateItem(), onWatch) }
         if (update != null) item(key = "update") { UpdateBanner(update.first, update.second, Modifier.animateItem(), onUpdate = { askUpdate = true }) }
         if (items.any { it.status.isActive }) item(key = "battery") { BatteryBanner() }
         if (waiting && items.any { it.status.isActive }) item(key = "net") {
@@ -248,27 +276,30 @@ fun HomeScreen(onOpen: (Long) -> Unit, onSettings: () -> Unit, onAdd: () -> Unit
         if (held > 0 && startOn) item(key = "held") { HeldBanner(held, startAt) }
         if (inProgress.isNotEmpty()) {
             // The heading stays pinned under the search bar while its downloads scroll beneath it (until the
-            // Finished heading pushes it up). While downloads are selected, their actions take its place.
+            // Finished heading pushes it up).
             stickyHeader(key = "h-progress") {
-                if (selecting) SelectionBar(chosen, items, onDelete = { confirmBulkDelete = true }, onClear = { selected = emptySet() })
-                else SectionHeader("In progress", Modifier.background(MaterialTheme.colorScheme.background))
+                if (!selecting) SectionHeader("In progress", Modifier.background(MaterialTheme.colorScheme.background))
             }
             itemsIndexed(inProgress, key = { _, it -> it.id }) { i, item ->
                 DownloadCard(
                     item, stats[item.id], waiting, i, inProgress.size, onOpen, Modifier.animateItem(),
                     selected = item.id in chosen, selecting = selecting,
-                    onSelect = { selected = if (item.id in chosen) chosen - item.id else chosen + item.id },
+                    onSelect = { toggle(item.id) }, sending = onItsWay[item.id], near = near, onSend = { onSend(listOf(item.id)) }, onWatch = onWatch,
                 )
             }
         }
         if (finished.isNotEmpty()) {
             stickyHeader(key = "h-finished") {
                 SectionHeader("Finished", Modifier.background(MaterialTheme.colorScheme.background)) {
-                    TextButton(onClick = { DownloadStore.removeCompleted() }) { Text("Clear list") }
+                    TextButton(onClick = { DownloadStore.removeCompleted { DownloadEngine.isLent(it.id) } }) { Text("Clear list") }
                 }
             }
             itemsIndexed(finished, key = { _, it -> it.id }) { i, item ->
-                DownloadCard(item, stats[item.id], waiting, i, finished.size, onOpen, Modifier.animateItem(), selecting = selecting)
+                DownloadCard(
+                    item, stats[item.id], waiting, i, finished.size, onOpen, Modifier.animateItem(),
+                    selected = item.id in chosen, selecting = selecting,
+                    onSelect = { toggle(item.id) }, sending = onItsWay[item.id], near = near, onSend = { onSend(listOf(item.id)) }, onWatch = onWatch,
+                )
             }
         }
         if (visible.isEmpty()) item(key = "empty") {
@@ -300,10 +331,10 @@ fun HomeScreen(onOpen: (Long) -> Unit, onSettings: () -> Unit, onAdd: () -> Unit
 
 /**
  * Above the list while downloads are selected: on the left a button to clear the selection and how many are
- * selected; on the right, delete them, or move them up or down in the queue.
+ * selected; on the right, delete them, send them to a connected device, or move them up or down in the queue.
  */
 @Composable
-private fun SelectionBar(ids: Set<Long>, items: List<DownloadItem>, onDelete: () -> Unit, onClear: () -> Unit) {
+private fun SelectionBar(ids: Set<Long>, items: List<DownloadItem>, near: List<Device>, onDelete: () -> Unit, onClear: () -> Unit, onSend: () -> Unit) {
     val canUp = remember(ids, items) { DownloadEngine.canMove(ids, up = true) }
     val canDown = remember(ids, items) { DownloadEngine.canMove(ids, up = false) }
     val haptic = LocalHapticFeedback.current
@@ -314,13 +345,22 @@ private fun SelectionBar(ids: Set<Long>, items: List<DownloadItem>, onDelete: ()
     ) {
         IconButton(onClick = onClear) { Icon(Icons.Rounded.Close, "Clear selection") }
         Spacer(Modifier.width(4.dp))
-        Text(
-            "${ids.size} selected",
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
-        )
+        BoxWithConstraints(Modifier.weight(1f)) {
+            // On a narrow screen only the number has room.
+            val style = MaterialTheme.typography.titleMedium
+            val measurer = rememberTextMeasurer()
+            val text = "${ids.size} selected"
+            val fits = remember(text, style, constraints.maxWidth) { measurer.measure(text, style, maxLines = 1).size.width <= constraints.maxWidth }
+            Text(
+                if (fits) text else "${ids.size}", style = style, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                modifier = Modifier.semantics { contentDescription = text },
+            )
+        }
         FilledTonalIconButton(onClick = onDelete) { Icon(Icons.Rounded.Delete, "Delete") }
+        if (near.isNotEmpty()) {
+            Spacer(Modifier.width(4.dp))
+            FilledTonalIconButton(onClick = onSend) { Icon(deviceIcon(near.first()), sendTo(near)) }
+        }
         Spacer(Modifier.width(8.dp))
         SplitButtonLayout(
             leadingButton = {
@@ -427,15 +467,23 @@ private fun DownloadCard(
     modifier: Modifier = Modifier,
     selected: Boolean = false,
     selecting: Boolean = false,
-    /** Set for downloads in progress: long-press selects them. Finished ones open their menu instead. */
-    onSelect: (() -> Unit)? = null,
+    /** Long-press selects downloads in progress. Finished ones open their menu instead, which has it too. */
+    onSelect: () -> Unit,
+    /** Its transfer to another device. */
+    sending: Transfer? = null,
+    near: List<Device> = emptyList(),
+    onSend: () -> Unit = {},
+    onWatch: (List<String>) -> Unit = {},
 ) {
     val ctx = LocalContext.current
     var menu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var confirmRestart by remember { mutableStateOf(false) }
-    val look = statusLook(item, live, waiting)
+    // Until it's its turn, it goes on downloading.
+    val leaving = sending != null && (sending.phase != Phase.WAITING || sending.lost)
+    val look = if (sending != null && leaving) StatusLook("Sending to ${Link.nameOf(sending.device)}", MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary) else statusLook(item, live, waiting)
     val moving = item.status == Status.DOWNLOADING
+    val canSend = near.isNotEmpty() && sending == null && item.status != Status.SAVING
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val swipe = rememberSwipeToDismissBoxState()
@@ -447,7 +495,7 @@ private fun DownloadCard(
     )
 
     Box(modifier) {
-        // Swipe left to delete (asks first, like the Delete menu item).
+        // Swipe left to delete (asks first, like the Delete menu item), and right to send it to a connected PC.
         SwipeToDismissBox(
             state = swipe,
             backgroundContent = {
@@ -458,21 +506,33 @@ private fun DownloadCard(
                     ) {
                         Icon(Icons.Rounded.Delete, "Delete", Modifier.padding(end = 28.dp), tint = MaterialTheme.colorScheme.onErrorContainer)
                     }
+                } else if (swipe.dismissDirection == SwipeToDismissBoxValue.StartToEnd && near.isNotEmpty()) {
+                    Row(
+                        Modifier.fillMaxSize().padding(bottom = gap).clip(shape).background(MaterialTheme.colorScheme.primaryContainer).padding(start = 28.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(deviceIcon(near.first()), sendTo(near), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Spacer(Modifier.width(14.dp))
+                        Text(sendTo(near), color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.titleSmall)
+                    }
                 }
             },
-            enableDismissFromStartToEnd = false,
+            enableDismissFromStartToEnd = canSend,
+            enableDismissFromEndToStart = !leaving,
             gesturesEnabled = !selecting,
-            onDismiss = { confirmDelete = true },
+            onDismiss = { to ->
+                if (to == SwipeToDismissBoxValue.StartToEnd) { onSend(); scope.launch { swipe.reset() } } else confirmDelete = true
+            },
         ) {
         GroupCard(
             index, count,
             color = cardColor,
-            onClick = { if (selecting) onSelect?.invoke() else onOpen(item.id) },
+            onClick = { if (selecting) onSelect() else onOpen(item.id) },
             onLongClick = {
-                if (onSelect != null) {
+                if (selecting || item.status != Status.COMPLETED) {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     onSelect()
-                } else if (!selecting) menu = true
+                } else menu = true
             },
         ) {
             // This order, because the change of size cuts off what is outside: the sign on the picture sticks out a little.
@@ -512,6 +572,9 @@ private fun DownloadCard(
                     }
                     Spacer(Modifier.width(8.dp))
                     when {
+                        sending != null && leaving -> FilledTonalIconButton(onClick = { onWatch(listOf(sending.id)) }) {
+                            Icon(Icons.Rounded.SyncAlt, "Show how it's sent")
+                        }
                         item.status == Status.SAVING -> Unit
                         item.status.isActive -> FilledTonalIconButton(onClick = { DownloadEngine.pause(item.id) }) {
                             Icon(Icons.Rounded.Pause, "Pause")
@@ -530,7 +593,7 @@ private fun DownloadCard(
                 if (item.status != Status.COMPLETED) {
                     Spacer(Modifier.height(12.dp))
                     Text(
-                        progressLine(item),
+                        progressLine(if (leaving) item.copy(held = false) else item),
                         style = MaterialTheme.typography.bodyMedium,
                         color = if (item.status == Status.FAILED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
@@ -553,6 +616,10 @@ private fun DownloadCard(
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(text = { Text("Details") }, leadingIcon = { Icon(Icons.Rounded.Info, null) },
                 onClick = { menu = false; onOpen(item.id) })
+            DropdownMenuItem(text = { Text("Select") }, leadingIcon = { Icon(Icons.Rounded.CheckCircle, null) },
+                onClick = { menu = false; onSelect() })
+            if (canSend) DropdownMenuItem(text = { Text(sendTo(near)) }, leadingIcon = { Icon(deviceIcon(near.first()), null) },
+                onClick = { menu = false; onSend() })
             if (item.status == Status.COMPLETED) {
                 DropdownMenuItem(text = { Text("Open") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null) },
                     onClick = { menu = false; openDownload(ctx, item) })
@@ -571,6 +638,20 @@ private fun DownloadCard(
     }
     if (confirmRestart) StartOverDialog(item, onDismiss = { confirmRestart = false })
     if (confirmDelete) DeleteDialog(item, onDismiss = { confirmDelete = false; scope.launch { swipe.reset() } })
+}
+
+private fun sendTo(near: List<Device>) = "Send to " + (near.singleOrNull()?.name ?: "another device")
+
+/** Between "Shut down" and "Settings": connects another device, and shows with a dot that one is connected. */
+@Composable
+private fun DevicesButton(near: List<Device>, onClick: () -> Unit) {
+    val s = MaterialTheme.colorScheme
+    IconButton(onClick = onClick) {
+        Box {
+            Icon(Icons.Rounded.Devices, if (near.isEmpty()) "Connect a device" else "Connected with ${near.joinToString { it.name }}", tint = if (near.isEmpty()) LocalContentColor.current else s.primary)
+            if (near.isNotEmpty()) Box(Modifier.align(Alignment.TopEnd).offset(3.dp, (-2).dp).size(11.dp).clip(CircleShape).background(s.background).padding(2.dp).clip(CircleShape).background(s.primary))
+        }
+    }
 }
 
 @Composable

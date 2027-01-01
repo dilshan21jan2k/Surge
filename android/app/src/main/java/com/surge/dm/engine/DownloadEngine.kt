@@ -11,6 +11,8 @@ import com.surge.dm.data.LiveStore
 import com.surge.dm.data.Prefs
 import com.surge.dm.data.Status
 import com.surge.dm.data.StreamPick
+import com.surge.dm.engine.link.Link
+import com.surge.dm.engine.link.LinkException
 import com.surge.dm.engine.youtube.Sites
 import com.surge.dm.engine.youtube.YouTube
 import com.surge.dm.util.normalizeMagnet
@@ -24,6 +26,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.net.HttpURLConnection
 import java.util.concurrent.ConcurrentHashMap
@@ -100,7 +103,7 @@ object DownloadEngine {
     val waitingForNetwork: Boolean
         get() = !NetworkMonitor.online.value || (Prefs.wifiOnly.value && NetworkMonitor.metered.value)
 
-    private fun newId(): Long {
+    internal fun newId(): Long {
         val now = System.currentTimeMillis()
         return lastId.updateAndGet { max(it + 1, now) }
     }
@@ -238,6 +241,7 @@ object DownloadEngine {
 
     /** Resumes a paused or failed download, or tries a waiting one again right away. */
     fun resume(id: Long, now: Boolean = true) {
+        if (isLent(id)) return
         DownloadStore.update(id, persistNow = true) {
             if (it.status == Status.PAUSED || it.status == Status.FAILED || it.retrying) {
                 it.copy(status = Status.QUEUED, error = null, retryAt = 0, autoRetries = 0, held = false, queueKey = if (now) front() else back())
@@ -252,7 +256,7 @@ object DownloadEngine {
 
     fun resumeAll() {
         DownloadStore.items.value
-            .filter { it.status == Status.PAUSED || it.status == Status.FAILED }
+            .filter { (it.status == Status.PAUSED || it.status == Status.FAILED) && !isLent(it.id) }
             .sortedWith(listOrder)
             .forEach { item ->
                 DownloadStore.update(item.id) {
@@ -263,7 +267,7 @@ object DownloadEngine {
     }
 
     /** Downloads kept at the last shutdown, waiting for the next start. */
-    fun held(): List<DownloadItem> = DownloadStore.items.value.filter { it.held && it.status == Status.PAUSED }
+    fun held(): List<DownloadItem> = DownloadStore.items.value.filter { it.held && it.status == Status.PAUSED && !isLent(it.id) }
 
     /** The scheduled start (or "Start now"): the kept downloads continue, in their old order. Returns how many. */
     fun resumeHeld(): Int {
@@ -307,10 +311,55 @@ object DownloadEngine {
     /** Whether a download is being saved under its final name right now (a shutdown waits for it). */
     val saving: Boolean get() = DownloadStore.items.value.any { it.status == Status.SAVING }
 
-    /** Nothing is downloading, waiting in the queue, or waiting to try again. */
-    val idle: Boolean get() = jobs.isEmpty() && DownloadStore.items.value.none { it.status.isActive }
+    /** Nothing is downloading, waiting in the queue, waiting to try again, or on its way to or from another device. */
+    val idle: Boolean get() = jobs.isEmpty() && DownloadStore.items.value.none { it.status.isActive } && !Link.busy
+
+    // ── To and from other devices (see engine/link) ──
+
+    /** Downloads on their way to another device, and whether they were running before. They don't change until that's over. */
+    private val lent = ConcurrentHashMap<Long, Boolean>()
+    fun isLent(id: Long): Boolean = lent.containsKey(id)
+
+    /** Pauses a download so that it can be sent, and waits until nobody writes to its files any more. */
+    internal fun lend(id: Long): DownloadItem {
+        val item = DownloadStore.get(id) ?: throw LinkException("This download isn't in the list any more")
+        if (item.status == Status.SAVING) throw LinkException("It's just being finished. Try again in a moment.")
+        val running = item.status.isActive
+        lent[id] = running
+        stop(id)
+        // "Held": if Surge is ended meanwhile, it goes on at the next start.
+        DownloadStore.update(id, persistNow = true) {
+            if (it.status.isActive) it.copy(status = Status.PAUSED, speed = 0, error = null, retryAt = 0, autoRetries = 0, held = running) else it
+        }
+        schedule() // its place is free for another one
+        closing[id]?.let { last -> runBlocking { last.join() } }
+        return DownloadStore.get(id) ?: throw LinkException("This download isn't in the list any more")
+    }
+
+    /** It stays here after all, or too: goes on if it was running before. */
+    internal fun giveBack(id: Long) {
+        // While Surge shuts down it only stays marked, and goes on at the next start.
+        if (lent.remove(id) == true && !halted && !Link.closing) resume(id)
+    }
+
+    /** The other device has it now. */
+    internal fun handOver(id: Long) {
+        lent.remove(id)
+        delete(id, deleteFile = true)
+    }
+
+    /** A download that came from another device, which removes its own once this is through. */
+    internal fun takeIn(item: DownloadItem) {
+        DownloadStore.add(if (item.status == Status.COMPLETED) item else item.copy(status = Status.QUEUED, queueKey = front()))
+        if (!DownloadStore.secure()) {
+            DownloadStore.remove(item.id)
+            throw LinkException("The other device can't save its list of downloads. Its storage may be full.")
+        }
+        if (item.status == Status.COMPLETED) Thumbs.completed(item) else { Thumbs.prepare(item); kick() }
+    }
 
     fun restart(id: Long) {
+        if (isLent(id)) return
         stop(id)
         val item = DownloadStore.get(id) ?: return
         if (item.kind == Kind.TORRENT) {
@@ -337,6 +386,7 @@ object DownloadEngine {
 
     fun delete(id: Long, deleteFile: Boolean) {
         val item = DownloadStore.get(id) ?: return
+        if (isLent(id)) return toast("It's on its way to another device. Cancel that first.")
         stop(id)
         if (item.kind == Kind.TORRENT) {
             TorrentEngine.remove(id, deleteFile)
@@ -560,6 +610,7 @@ object DownloadEngine {
             doneCheck?.cancel()
             doneCheck = scope.launch {
                 delay(doneGraceMs)
+                while (Link.busy) delay(1000)
                 if (idle && !halted && Prefs.shutdownWhenDone.value) Shutdown.auto(app, Shutdown.Reason.ALL_DONE)
             }
         }

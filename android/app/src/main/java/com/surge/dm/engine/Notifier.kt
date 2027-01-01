@@ -12,6 +12,9 @@ import com.surge.dm.R
 import com.surge.dm.data.DownloadItem
 import com.surge.dm.data.Status
 import com.surge.dm.data.Prefs
+import com.surge.dm.engine.link.Link
+import com.surge.dm.engine.link.Phase
+import com.surge.dm.engine.link.Transfer
 import com.surge.dm.util.Storage
 import com.surge.dm.util.formatEta
 import com.surge.dm.util.formatSpeed
@@ -23,6 +26,7 @@ object Notifier {
     const val PROGRESS_ID = 1
     private const val NOTICE_ID = 2
     private const val UPDATED_ID = 3
+    private const val LINK_ID = 4
 
     fun createChannels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
@@ -40,6 +44,7 @@ object Notifier {
     fun progress(ctx: Context, items: List<DownloadItem>): android.app.Notification {
         val active = items.filter { it.status.isActive }
         val seeding = TorrentEngine.seeding.value
+        if (active.isEmpty()) Link.transfers.value.firstOrNull { !it.phase.over }?.let { return transfer(ctx, it) }
         if (active.isEmpty() && seeding.isNotEmpty()) return seeding(ctx, seeding.size)
         val speed = active.sumOf { it.speed }
         val known = active.filter { it.totalBytes > 0 }
@@ -147,6 +152,40 @@ object Notifier {
             .setAutoCancel(true)
             .build()
         runCatching { NotificationManagerCompat.from(ctx).notify(id, n) }
+    }
+
+    /** Something from a linked device, while Surge isn't on the screen. */
+    fun link(ctx: Context, n: Link.Notice) {
+        val b = NotificationCompat.Builder(ctx, CH_DONE)
+            .setSmallIcon(R.drawable.ic_stat_download)
+            .setContentTitle(n.title)
+            .setContentText(n.text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(n.text))
+            .setContentIntent(openApp(ctx, n.itemId))
+            .setAutoCancel(true)
+            .build()
+        runCatching { NotificationManagerCompat.from(ctx).notify(LINK_ID, b) }
+    }
+
+    /** A download is on its way to or from a linked device. */
+    private fun transfer(ctx: Context, t: Transfer): android.app.Notification {
+        val stop = PendingIntent.getService(
+            ctx, 3, Intent(ctx, DownloadService::class.java).setAction(DownloadService.ACTION_CANCEL_TRANSFERS),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val name = Link.nameOf(t.device)
+        val moving = t.phase == Phase.MOVING || t.phase == Phase.CHECKING
+        return NotificationCompat.Builder(ctx, CH_ACTIVE)
+            .setSmallIcon(R.drawable.ic_stat_download)
+            .setContentTitle(if (t.sending) "Sending to $name" else "Receiving from $name")
+            .setContentText((if (t.phase == Phase.MOVING && t.speed > 0) "${formatSpeed(t.speed)} · " else "") + t.title)
+            .setProgress(100, (t.progress * 100).toInt(), !moving || t.total <= 0)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setContentIntent(openApp(ctx, null))
+            .addAction(0, "Cancel", stop)
+            .build()
     }
 
     fun failed(ctx: Context, item: DownloadItem, reason: String) {

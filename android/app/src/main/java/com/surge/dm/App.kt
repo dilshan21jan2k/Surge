@@ -8,6 +8,7 @@ import com.surge.dm.engine.DownloadEngine
 import com.surge.dm.engine.Notifier
 import com.surge.dm.engine.Scheduler
 import com.surge.dm.engine.Thumbs
+import com.surge.dm.engine.link.Link
 import com.surge.dm.engine.youtube.Sites
 import com.surge.dm.engine.youtube.YouTube
 import com.surge.dm.engine.youtube.YtDlp
@@ -31,6 +32,7 @@ open class App : Application() {
         Updates.init(this)
         DownloadEngine.init(this)
         Updates.goOn()
+        Link.init(this)
         // Alarms for the scheduled start and stop; and a start missed while the phone was off is made up for.
         Scheduler.onAppStart(this)
         Updates.watch()

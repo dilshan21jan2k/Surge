@@ -1,5 +1,12 @@
 # What's new
 
+## Android 1.0.31
+- Connect your devices: in the same Wi-Fi, downloads move between phone and PC, or from one phone to another. Half-finished ones go on there from where they were. Tap the pairing sign between "Shut down" and "Settings". A PC needs Surge 1.0.9.
+- Scan the code of the other device or type its six digits, or let it take this phone's code.
+- Slide a download to the right, or mark several, to send them. You choose whether they move or stay here too, and whether the downloaded data or only the link goes along.
+- Downloads go straight from one device to the other, encrypted. Nothing passes through the internet.
+- Finished downloads can be marked too, to delete or send several at once.
+
 ## Windows 1.0.8
 - The link of one video on Facebook, Instagram, TikTok or YouTube shows that video and its sound, and nothing else.
 - Posts with photos on Facebook, Instagram and TikTok: choose the ones you want.

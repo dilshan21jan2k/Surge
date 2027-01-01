@@ -14,6 +14,7 @@ import android.util.Log
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.surge.dm.data.DownloadStore
+import com.surge.dm.engine.link.Link
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -42,6 +43,8 @@ class DownloadService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        running = true
+        Link.update()
         // Not reference counted, and taken for an hour at a time and renewed while work is left: a lock with
         // no time limit is never released if the process is killed, and one long fixed limit runs out mid-download.
         wakeLock = runCatching {
@@ -76,6 +79,7 @@ class DownloadService : Service() {
         when (intent?.action) {
             ACTION_PAUSE_ALL -> DownloadEngine.pauseAll()
             ACTION_STOP_SEEDING -> TorrentEngine.stopAllSeeding()
+            ACTION_CANCEL_TRANSFERS -> Link.cancelAll()
         }
 
         if (watcher?.isActive != true) {
@@ -83,7 +87,7 @@ class DownloadService : Service() {
                 val nm = getSystemService(NotificationManager::class.java)
                 while (true) {
                     val items = DownloadStore.items.value
-                    if (items.none { it.status.isActive } && TorrentEngine.seeding.value.isEmpty()) {
+                    if (items.none { it.status.isActive } && TorrentEngine.seeding.value.isEmpty() && !Link.busy) {
                         // Only stops if no new start came in meanwhile: stopping while one is pending makes
                         // Android kill the app ("did not then call startForeground").
                         if (stopSelfResult(lastStartId)) {
@@ -121,6 +125,8 @@ class DownloadService : Service() {
 
     override fun onDestroy() {
         scope.cancel()
+        running = false
+        Link.update()
         runCatching { wakeLock?.let { if (it.isHeld) it.release() } }
         runCatching { wifiLock?.let { if (it.isHeld) it.release() } }
         super.onDestroy()
@@ -129,6 +135,10 @@ class DownloadService : Service() {
     companion object {
         const val ACTION_PAUSE_ALL = "com.surge.dm.PAUSE_ALL"
         const val ACTION_STOP_SEEDING = "com.surge.dm.STOP_SEEDING"
+        const val ACTION_CANCEL_TRANSFERS = "com.surge.dm.CANCEL_TRANSFERS"
+
+        @Volatile var running = false
+            private set
 
         fun foregroundType(): Int =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE

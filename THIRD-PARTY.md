@@ -17,6 +17,7 @@ Surge is built on these projects. Thank you! Where only one of the two apps uses
 | [Kotlin](https://kotlinlang.org) and kotlinx.coroutines | Apache 2.0 |
 | [OkHttp and Okio](https://github.com/square/okhttp) (Windows) | Apache 2.0 |
 | [jsoup](https://jsoup.org) | MIT |
+| [ZXing](https://github.com/zxing/zxing) (codes that connect two devices) | Apache 2.0 |
 | [JSON-java](https://github.com/stleary/JSON-java) (Windows) | Public domain |
 | [yt-dlp and yt-dlp-ejs](https://github.com/yt-dlp/yt-dlp) (media sites) | Unlicense, with parts under MIT and ISC |
 | [Python](https://www.python.org) | Python Software Foundation License 2 |

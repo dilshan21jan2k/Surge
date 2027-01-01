@@ -11,6 +11,7 @@ import android.util.Log
 import androidx.core.app.NotificationManagerCompat
 import com.surge.dm.data.DownloadStore
 import com.surge.dm.data.Prefs
+import com.surge.dm.engine.link.Link
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -73,6 +74,7 @@ object Shutdown {
         _countdown.value = null
         val app = ctx.applicationContext
         scope.launch {
+            Link.close()
             DownloadEngine.stopAll(hold = keep)
             // A download being saved under its name takes a moment (longer with a checksum to verify).
             repeat(300) { if (DownloadEngine.saving) delay(100) }
@@ -120,7 +122,7 @@ object Shutdown {
             while (true) {
                 if (!due || visible) return@launch // leaving the screen starts this again
                 val left = if (hiddenAt == 0L) 0 else hiddenAt + leftGraceMs - clock()
-                val pause = if (left > 0) left else if (usedElsewhere(app)) minOf(openedGraceMs, 60_000L) else break
+                val pause = if (left > 0) left else if (usedElsewhere(app) || Link.busy) minOf(openedGraceMs, 60_000L) else break
                 val from = clock()
                 delay(pause)
                 // Much later than planned: Android had put Surge to sleep, and it may be waking up because the
@@ -166,6 +168,7 @@ object Shutdown {
 
     fun onScreenShown() {
         visible = true
+        Link.update()
         openedAt = 0
         synchronized(this) { waiting?.cancel() }
     }
@@ -173,6 +176,7 @@ object Shutdown {
     /** Surge left the screen while the scheduled stop was counting down: no one to ask, go ahead. */
     fun onScreenHidden(ctx: Context) {
         visible = false
+        Link.update()
         hiddenAt = clock()
         if (_countdown.value != null) confirmCountdown(ctx)
         else if (due) closeOnceUnused(ctx.applicationContext)

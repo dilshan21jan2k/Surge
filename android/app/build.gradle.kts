@@ -15,8 +15,8 @@ android {
         applicationId = "com.surge.dm"
         minSdk = 29
         targetSdk = 35
-        versionCode = 30
-        versionName = "1.0.30"
+        versionCode = 31
+        versionName = "1.0.31"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
@@ -82,6 +82,12 @@ dependencies {
     // Finding files in web pages: jsoup reads their source, webkit controls the hidden browser.
     implementation("org.jsoup:jsoup:1.24.1")
     implementation("androidx.webkit:webkit:1.18.0")
+
+    // Linking a PC: the camera, and reading the QR code it sees.
+    implementation("androidx.camera:camera-camera2:1.7.0")
+    implementation("androidx.camera:camera-lifecycle:1.7.0")
+    implementation("androidx.camera:camera-view:1.7.0")
+    implementation("com.google.zxing:core:3.6.0")
 
     // Torrents. Only the Java classes: the library behind them (src/main/jniLibs/*/libtorrent4j.so) is built by
     // tools/torrent_library.sh, from the stable libtorrent. The ready-made one holds an unfinished version that crashes.

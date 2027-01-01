@@ -94,6 +94,7 @@ import androidx.compose.material.icons.rounded.BrightnessMedium
 import androidx.compose.material.icons.automirrored.rounded.CallSplit
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderSpecial
@@ -171,6 +172,7 @@ enum class SettingsPage(val title: String, val icon: ImageVector, val summary: S
     APPEARANCE("Appearance", Icons.Rounded.Palette, "Theme, colors and font", "Interface"),
     DOWNLOADS("Downloads", Icons.Rounded.Download, "Connections, queue and retries", "Downloading"),
     NETWORK("Network", Icons.Rounded.Wifi, "Speed limit and Wi-Fi only", "Downloading"),
+    DEVICES("Connected devices", Icons.Rounded.Devices, "Send downloads to your PC or another phone", "Downloading"),
     SCHEDULE("Scheduling", Icons.Rounded.Schedule, "Start, stop and shut down by itself", "Automation"),
     STORAGE("Storage", Icons.Rounded.SdStorage, "Download location and space", "Storage & files"),
     TORRENTS("Torrents", Icons.Rounded.Hub, "Peers, download order and seeding", "Storage & files"),
@@ -188,6 +190,8 @@ private val searchIndex = listOf(
     "Retry automatically" to SettingsPage.DOWNLOADS, "Continue after a restart" to SettingsPage.DOWNLOADS,
     "Media sites" to SettingsPage.DOWNLOADS, "Site support" to SettingsPage.DOWNLOADS,
     "Speed limit" to SettingsPage.NETWORK, "Wi-Fi only" to SettingsPage.NETWORK, "Mobile data" to SettingsPage.NETWORK,
+    "Connect a PC or a phone" to SettingsPage.DEVICES, "Scan code" to SettingsPage.DEVICES, "Show code" to SettingsPage.DEVICES, "Send to PC" to SettingsPage.DEVICES,
+    "Receive without asking" to SettingsPage.DEVICES, "Save received downloads to" to SettingsPage.DEVICES,
     "Download location" to SettingsPage.STORAGE, "Folder" to SettingsPage.STORAGE, "All files access" to SettingsPage.STORAGE,
     "Storage space" to SettingsPage.STORAGE, "Clear finished" to SettingsPage.STORAGE,
     "Torrent connections" to SettingsPage.TORRENTS, "Sequential download" to SettingsPage.TORRENTS, "Seeding" to SettingsPage.TORRENTS, "Seed while downloading" to SettingsPage.TORRENTS, "Upload" to SettingsPage.TORRENTS, "Magnet" to SettingsPage.TORRENTS,
@@ -232,7 +236,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpen: (SettingsPage) -> Unit) {
 }
 
 @Composable
-fun SettingsPageScreen(page: SettingsPage, onBack: () -> Unit) {
+fun SettingsPageScreen(page: SettingsPage, onBack: () -> Unit, onScan: () -> Unit = {}, onType: () -> Unit = {}, onShow: () -> Unit = {}) {
     // About is laid out to fit the screen as it is, without scrolling.
     if (page == SettingsPage.ABOUT) return AboutScreen(onBack)
     SurgePage(title = page.title, onBack = onBack) {
@@ -240,6 +244,7 @@ fun SettingsPageScreen(page: SettingsPage, onBack: () -> Unit) {
             SettingsPage.APPEARANCE -> appearance()
             SettingsPage.DOWNLOADS -> downloads()
             SettingsPage.NETWORK -> network()
+            SettingsPage.DEVICES -> item { DevicesPage(onScan, onType, onShow) }
             SettingsPage.SCHEDULE -> schedule()
             SettingsPage.STORAGE -> item { StoragePage() }
             SettingsPage.TORRENTS -> torrents()
@@ -615,7 +620,7 @@ private fun StoragePage() {
             }
         }
         SettingsRow(Icons.Rounded.DeleteSweep, "Clear finished from list", "Files stay on your phone", 1, 2,
-            onClick = { DownloadStore.removeCompleted() }, trailing = null)
+            onClick = { DownloadStore.removeCompleted { DownloadEngine.isLent(it.id) } }, trailing = null)
     }
 
     if (needAccess) {
@@ -932,6 +937,7 @@ private val LICENSES = listOf(
     "Jetpack Compose, Material 3 and AndroidX" to "Apache 2.0",
     "Kotlin and kotlinx.coroutines" to "Apache 2.0",
     "jsoup" to "MIT",
+    "ZXing (codes that connect two devices)" to "Apache 2.0",
     "yt-dlp and yt-dlp-ejs (media sites)" to "Unlicense, with parts under MIT and ISC",
     "LAME (makes MP3 files)" to "GNU Library General Public License 2",
     "Python" to "Python Software Foundation License 2",
@@ -958,6 +964,7 @@ private fun AboutInfoDialog(which: AboutSheet, onDismiss: () -> Unit) {
                         "and for a Spotify link it asks Spotify for the song's name and looks for that on YouTube Music. The program that reads these sites (yt-dlp) " +
                         "gets its updates from GitHub, and once a day Surge asks its own page there whether it has a new version. Preview pictures come from the site or from the file itself. " +
                         "Your download list stays on this phone.\n\n" +
+                        "If you connect another device, the downloads you send to it go straight there through your own network, encrypted. The camera is only used to read its code, and no picture is kept.\n\n" +
                         "When you report a problem, Surge opens a form on its GitHub page with its version, your phone's model and the error filled in. Links, file names and folders are " +
                         "taken out first, you see everything before it is sent, and everybody can read it afterwards."
                 )

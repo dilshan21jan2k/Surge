@@ -78,6 +78,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.SyncAlt
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -123,6 +124,8 @@ import com.surge.dm.data.LiveStore
 import com.surge.dm.data.Status
 import com.surge.dm.engine.DownloadEngine
 import com.surge.dm.engine.NetworkMonitor
+import com.surge.dm.engine.link.Link
+import com.surge.dm.engine.link.Phase
 import com.surge.dm.ui.components.GroupCard
 import com.surge.dm.ui.components.PieceMap
 import com.surge.dm.ui.components.SectionHeader
@@ -158,7 +161,7 @@ import kotlinx.coroutines.withContext
 import java.util.Locale
 
 @Composable
-fun DetailScreen(id: Long, onBack: () -> Unit) {
+fun DetailScreen(id: Long, onBack: () -> Unit, onSend: (List<Long>) -> Unit = {}, onWatch: (List<String>) -> Unit = {}) {
     val items by DownloadStore.items.collectAsState()
     val stats by LiveStore.stats.collectAsState()
     val online by NetworkMonitor.online.collectAsState()
@@ -195,7 +198,7 @@ fun DetailScreen(id: Long, onBack: () -> Unit) {
             }
         },
     ) {
-        item(key = "hero") { Hero(item, live, !online, onHold = { held = it }) }
+        item(key = "hero") { Hero(item, live, !online, onHold = { held = it }, onSend = { onSend(listOf(id)) }, onWatch = onWatch) }
         item(key = "speed") { SpeedCard(item, live) }
         item(key = "stats") { StatsGrid(item, live) }
         item(key = "map") { PieceMapCard(item, live) }
@@ -404,9 +407,12 @@ private fun SavePicture(item: DownloadItem, onUsed: () -> Unit) {
 }
 
 @Composable
-private fun Hero(item: DownloadItem, live: Live?, offline: Boolean, onHold: (HeldPicture?) -> Unit) {
+private fun Hero(item: DownloadItem, live: Live?, offline: Boolean, onHold: (HeldPicture?) -> Unit, onSend: () -> Unit, onWatch: (List<String>) -> Unit) {
     val ctx = LocalContext.current
-    val look = statusLook(item, live, offline)
+    val near by Link.near.collectAsState()
+    val sending = Link.transfers.collectAsState().value.firstOrNull { it.sending && it.itemId == item.id && !it.phase.over }
+    val leaving = sending != null && (sending.phase != Phase.WAITING || sending.lost)
+    val look = if (sending != null && leaving) StatusLook("Sending to ${Link.nameOf(sending.device)}", MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary) else statusLook(item, live, offline)
     val done = item.status == Status.COMPLETED
     val small = rememberPicture(item)
     val full = rememberFullPicture(item)
@@ -476,6 +482,10 @@ private fun Hero(item: DownloadItem, live: Live?, offline: Boolean, onHold: (Hel
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     when {
+                        sending != null && leaving -> Button(onClick = { onWatch(listOf(sending.id)) }, modifier = Modifier.weight(1f).height(52.dp)) {
+                            Icon(Icons.Rounded.SyncAlt, null); Spacer(Modifier.width(8.dp))
+                            Text("Sending" + if (sending.phase == Phase.MOVING && sending.total > 0) " · ${(sending.progress * 100).toInt()}%" else "…")
+                        }
                         done -> {
                             Button(onClick = { openDownload(ctx, item) }, modifier = Modifier.weight(1f).height(52.dp)) {
                                 Icon(Icons.AutoMirrored.Rounded.OpenInNew, null); Spacer(Modifier.width(8.dp)); Text("Open")
@@ -504,6 +514,12 @@ private fun Hero(item: DownloadItem, live: Live?, offline: Boolean, onHold: (Hel
                     }
                     OutlinedButton(onClick = { showInFolder(ctx, item.dir) }, modifier = Modifier.height(52.dp)) {
                         Icon(Icons.Rounded.FolderOpen, "Show in folder")
+                    }
+                }
+                if (near.isNotEmpty() && sending == null && item.status != Status.SAVING) {
+                    FilledTonalButton(onClick = onSend, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                        Icon(deviceIcon(near.first()), null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp))
+                        Text("Send to " + (near.singleOrNull()?.name ?: "another device"), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 if (done && item.kind == Kind.TORRENT && live?.torrent?.state == "Seeding") {

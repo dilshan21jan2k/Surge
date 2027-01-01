@@ -89,6 +89,7 @@ Get-FileHash .\SurgeSetup.exe
 - Share a link with Surge from any app, and it shows what can be saved.
 - Downloads go on with the screen off, all night if they have to.
 - Can wait for Wi-Fi, so that nothing uses up your mobile data.
+- Connects with your other devices in the same Wi-Fi: move a download to another phone, even a half-finished one, and it goes on there from where it was.
 
 ### Install on Android
 

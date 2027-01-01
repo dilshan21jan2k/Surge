@@ -138,7 +138,7 @@ class YouTubeSheetTest {
     }
 
     @Test fun settings() {
-        rule.setContent { SurgeTheme { SettingsPageScreen(SettingsPage.DOWNLOADS) {} } }
+        rule.setContent { SurgeTheme { SettingsPageScreen(SettingsPage.DOWNLOADS, {}) } }
         rule.onNode(hasScrollAction()).performScrollToNode(hasText("Site support"))
         rule.onNode(hasText("Media sites")).assertExists()
         rule.onNode(hasText("yt-dlp 2026.12.12. Updates itself", substring = true)).assertExists()

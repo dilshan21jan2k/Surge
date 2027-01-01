@@ -161,6 +161,18 @@ class LinkScreensTest {
         assertTrue(!there("selected"))
     }
 
+    @Test fun `the dot of a connected device is green in light and dark`() {
+        home()
+        fun greens(): Int {
+            val b = rule.onNodeWithContentDescription("Connected with Home PC").captureToImage().asAndroidBitmap()
+            return (0 until b.width).sumOf { x -> (0 until b.height).count { y -> val c = b.getPixel(x, y); android.graphics.Color.green(c) > 130 && android.graphics.Color.green(c) - android.graphics.Color.red(c) > 70 && android.graphics.Color.green(c) - android.graphics.Color.blue(c) > 40 } }
+        }
+        Prefs.theme.set(1); settle(); save("dot-light"); assertTrue("${greens()}", greens() > 60)
+        Prefs.theme.set(2); settle(); save("dot-dark"); assertTrue("${greens()}", greens() > 60)
+        Link.setForTests(listOf(pc), near = emptyList()); settle()
+        assertTrue(sign("Connect a device"))
+    }
+
     /** With several connected, neither a PC nor a phone stands for all of them. */
     @Test fun `marked with two devices connected`() {
         Link.setForTests(listOf(pc, laptop))

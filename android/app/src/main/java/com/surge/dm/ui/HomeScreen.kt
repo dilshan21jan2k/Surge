@@ -642,6 +642,9 @@ private fun DownloadCard(
 
 private fun sendTo(near: List<Device>) = "Send to " + (near.singleOrNull()?.name ?: "another device")
 
+/** The dot of a connected device: green in every theme, the same as in Surge for Windows. */
+private fun connectedGreen(dark: Boolean) = if (dark) Color(0xFF5FD584) else Color(0xFF1E9E4A)
+
 /** Between "Shut down" and "Settings": connects another device, and shows with a dot that one is connected. */
 @Composable
 private fun DevicesButton(near: List<Device>, onClick: () -> Unit) {
@@ -649,7 +652,7 @@ private fun DevicesButton(near: List<Device>, onClick: () -> Unit) {
     IconButton(onClick = onClick) {
         Box {
             Icon(Icons.Rounded.Devices, if (near.isEmpty()) "Connect a device" else "Connected with ${near.joinToString { it.name }}", tint = if (near.isEmpty()) LocalContentColor.current else s.primary)
-            if (near.isNotEmpty()) Box(Modifier.align(Alignment.TopEnd).offset(3.dp, (-2).dp).size(11.dp).clip(CircleShape).background(s.background).padding(2.dp).clip(CircleShape).background(s.primary))
+            if (near.isNotEmpty()) Box(Modifier.align(Alignment.TopEnd).offset(3.dp, (-2).dp).size(11.dp).clip(CircleShape).background(s.background).padding(2.dp).clip(CircleShape).background(connectedGreen(s.background.luminance() < 0.5f)))
         }
     }
 }

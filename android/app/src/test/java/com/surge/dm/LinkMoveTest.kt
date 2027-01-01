@@ -255,6 +255,21 @@ class LinkMoveTest {
         assertNotNull(get(back.id)); said().let { assertTrue(it.text, "isn't in its folder" in it.text) }
     }
 
+    @Test fun `where files are on this phone isn't up to the other device`() {
+        slow = 0
+        val a = DownloadEngine.addHttp(link("a.bin"), "a.bin", dir.path, 4); finished(a)
+        gone(Link.send(a, near, linkOnly = false, move = true)!!)
+        val mine = File(work, "mine.txt").apply { writeText("mine") }; val other = File(work, "other").apply { mkdirs() }
+        val (offer, files) = pc.came.single()
+        offer.item.put("dir", other.path).put("torrentFile", mine.path).put("status", "FAILED").put("error", "x")
+        assertEquals(Phase.DONE, pc.back(offer to files).phase)
+        val back = DownloadStore.items.value.single()
+        assertEquals(dir.path, back.dir); assertNull(back.torrentFile); assertNull(back.error); assertEquals(Status.COMPLETED, back.status)
+        DownloadEngine.delete(back.id, deleteFile = true)
+        waitFor("deleted") { dir.list()!!.isEmpty() }
+        assertEquals("mine", mine.readText()); assertTrue(other.list()!!.isEmpty())
+    }
+
     @Test fun `no space, asked first, and Surge ended in the middle`() {
         val id = begin()
         gone(Link.send(id, near, linkOnly = false, move = true)!!)

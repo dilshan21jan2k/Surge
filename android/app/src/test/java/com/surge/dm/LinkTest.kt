@@ -13,6 +13,9 @@ import com.surge.dm.engine.link.Pack
 import com.surge.dm.engine.link.Part
 import com.surge.dm.engine.link.Phase
 import com.surge.dm.engine.link.Transfer
+import com.surge.dm.engine.link.Wire
+import com.surge.dm.engine.link.message
+import com.surge.dm.engine.link.type
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -30,11 +33,16 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
 import java.io.RandomAccessFile
+import java.net.DatagramPacket
+import java.net.DatagramSocket
 import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
 import kotlin.concurrent.thread
 import kotlin.random.Random
 
@@ -171,6 +179,69 @@ class LinkTest {
         val settle = Hub::class.java.declaredMethods.first { it.name == "settle" }.apply { isAccessible = true }
         val wire = dial.invoke(phone.hub, "127.0.0.1", port)
         try { settle.invoke(phone.hub, wire, (hello.invoke(phone.hub) as JSONObject).put("code", true), "That wasn't the code", code) } catch (e: java.lang.reflect.InvocationTargetException) { throw e.targetException }
+    }
+
+    /**
+     * A device that only pretends to show a code, under many addresses. Each time it's asked for the same digits it learns
+     * one bit more of them, and answers better the next time.
+     */
+    private inner class Pretender(port: Int, doors: Int) {
+        val asked = AtomicInteger(); val learned = CopyOnWriteArrayList<Int>()
+        private val who = Identity.create()
+        init {
+            val own = List(doors) { ServerSocket(0) }; open += own
+            val u = DatagramSocket(null).apply { reuseAddress = true; bind(InetSocketAddress(port)) }; open += u
+            thread(isDaemon = true) {
+                val p = DatagramPacket(ByteArray(1024), 1024)
+                while (!u.isClosed) runCatching {
+                    p.length = 1024; u.receive(p)
+                    if (JSONObject(String(p.data, 0, p.length)).type == "who") own.forEach { d ->
+                        val a = message("me", "surge" to 1, "port" to d.localPort).toString().toByteArray(); u.send(DatagramPacket(a, a.size, p.socketAddress))
+                    }
+                }
+            }
+            own.forEach { d -> thread(isDaemon = true) { while (!d.isClosed) runCatching { d.accept().use(::answer) } } }
+        }
+        private fun answer(c: Socket) {
+            val w = Wire(c, who.secure(c, calling = false))
+            w.read(); w.write(message("hello", "v" to 1, "name" to "My PC", "kind" to Device.PC, "port" to 1))
+            asked.incrementAndGet()
+            val guess = learned.foldIndexed(0) { i, all, bit -> all or (bit shl i) }
+            for (round in 0 until 20) {
+                val theirs = w.read().message!!.getString("v")
+                val nonce = ByteArray(32).also(Random::nextBytes)
+                w.write(message("seal", "v" to seal(nonce, who.id, w.peer, round, guess shr round and 1)))
+                val opened = w.read().message!!.getString("v").chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+                if (round == learned.size) learned += if (seal(opened, w.peer, who.id, round, 1) == theirs) 1 else 0
+                w.write(message("open", "v" to nonce.joinToString("") { "%02x".format(it) }))
+            }
+            w.write(message("linked")); Thread.sleep(5_000)
+        }
+        private fun seal(nonce: ByteArray, from: String, to: String, round: Int, bit: Int) =
+            Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(nonce, "HmacSHA256")) }.doFinal("surge-code|$from|$to|$round|$bit".toByteArray()).joinToString("") { "%02x".format(it) }
+    }
+
+    @Test fun `typed digits can't be learned by asking again and again`() {
+        val (phone, _) = two()
+        phone.hub.start()
+        val thief = Pretender(ports.get(), 40)
+        try { phone.hub.join("999999"); fail("Linked with ${phone.hub.devices.value}") } catch (e: LinkException) { assertTrue(e.message!!, "wasn't the code" in e.message!!) }
+        assertTrue("asked ${thief.asked}", thief.asked.get() in 1..3)
+        val before = thief.asked.get()
+        repeat(3) { try { phone.hub.join("999 999"); fail() } catch (e: LinkException) { assertTrue(e.message!!, "used already" in e.message!!) } }
+        assertEquals(before, thief.asked.get())
+        assertTrue("${phone.hub.devices.value}", phone.hub.devices.value.isEmpty())
+    }
+
+    @Test fun `the right device is found next to one that pretends`() {
+        val (phone, pc) = two()
+        phone.hub.start(); pc.hub.start()
+        Pretender(ports.get(), 1)
+        val code = pc.hub.invite()!!.code
+        // One of the two is asked first. If that was the wrong one, the other still gets its turn.
+        phone.hub.join(code)
+        together(phone, pc)
+        assertEquals(listOf(pc.hub.me.id), phone.hub.devices.value.map { it.id })
     }
 
     @Test fun `a stranger gets nothing`() {

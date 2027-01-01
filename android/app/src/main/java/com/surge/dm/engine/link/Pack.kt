@@ -114,7 +114,9 @@ internal class Arrival(private val app: Context, private val offer: Offer) : Inc
 
     init {
         if (Kind.entries.none { it.name == came.optString("kind") }) throw LinkException(OLD)
-        val wanted = DownloadItem.fromJson(JSONObject(came.toString()).put("id", id).put("createdAt", System.currentTimeMillis()))
+        // Only what belongs to a download that is sent. Where its files are is never up to the other device.
+        val known = JSONObject().apply { (LINK + PROGRESS + "art").forEach { k -> if (came.has(k)) put(k, came.get(k)) } }
+        val wanted = DownloadItem.fromJson(known.put("id", id).put("createdAt", System.currentTimeMillis()))
         val home = File(Prefs.receiveDir.value.ifBlank { Prefs.downloadDir.value })
         plan = torrent?.let { t -> runCatching { TorrentEngine.plan(t) }.getOrElse { throw LinkException("The .torrent file is damaged") } }
         if (plan != null && DownloadStore.items.value.any { it.kind == Kind.TORRENT && it.infoHash in plan.hashes }) throw LinkException("This torrent is already in the list on the other device")

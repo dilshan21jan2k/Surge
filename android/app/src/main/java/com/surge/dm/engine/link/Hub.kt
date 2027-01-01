@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.update
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -16,6 +17,8 @@ import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketTimeoutException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
@@ -90,8 +93,13 @@ internal class Book(private val file: File) {
             .put("arrived", JSONArray(synchronized(arrived) { arrived.toList() }))
         val fresh = File(file.path + ".new")
         file.parentFile?.mkdirs()
-        fresh.writeText(o.toString())
-        if (!fresh.renameTo(file)) { file.delete(); fresh.renameTo(file) } // Windows doesn't replace
+        FileOutputStream(fresh).use { it.write(o.toString().toByteArray()); runCatching { it.fd.sync() } }
+        // The old one stays until the new one is in its place: without the key, nobody would know this device any more.
+        // Windows refuses for a moment while a virus scanner looks at the file.
+        repeat(40) {
+            try { Files.move(fresh.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING); return } catch (_: IOException) { }
+            Thread.sleep(50)
+        }
     }
 }
 
@@ -338,6 +346,8 @@ class Hub(file: File, private val host: LinkHost, private val port: Int = PORT) 
             old?.wire?.close()
             _online.update { it + s.device }
         }
+        // Switched off while this connection was being made: nobody else closes it.
+        if (!running) w.close()
         book.change(s.device) { d ->
             d.copy(address = w.address, port = hello.optInt("port", d.port), name = if (d.named) d.name else cleanName(hello.optString("name", d.name)), gone = false)
         }
@@ -415,9 +425,22 @@ class Hub(file: File, private val host: LinkHost, private val port: Int = PORT) 
     /** Links with a device in this network that shows this code. Takes a moment. */
     fun join(code: String): Device = openly { find(code) }
 
+    /**
+     * Typed digits that somebody has learned a part of: how many did, and when the first one was. Each time one bit more
+     * gets known, so a device that only pretends to show the code must not be asked for them again and again.
+     */
+    private val spent = HashMap<String, Pair<Int, Long>>()
+    private fun timesSpent(digits: String): Int = synchronized(spent) {
+        spent.values.removeIf { Wire.now() - it.second > Invitation.MINUTES * 60_000L }
+        spent[digits]?.first ?: 0
+    }
+    private fun spend(digits: String) = synchronized(spent) { spent[digits] = timesSpent(digits) + 1 to (spent[digits]?.second ?: Wire.now()) }
+
     private fun find(code: String): Device {
         val digits = code.filter { it.isDigit() }
         if (digits.length != 6) throw LinkException("The code has six digits.")
+        // It was wrong, or it's used up: the device that shows it has a new one by now.
+        if (timesSpent(digits) > 0) throw LinkException("This code was used already. The other device shows a new one now.")
         val found = LinkedHashSet<Pair<String, Int>>()
         DatagramSocket().use { u ->
             u.broadcast = true
@@ -439,6 +462,7 @@ class Hub(file: File, private val host: LinkHost, private val port: Int = PORT) 
         if (found.isEmpty()) throw LinkException("No device found that shows a code. Are both devices in the same Wi-Fi?")
         var wrong = false
         for ((address, port) in found) {
+            if (timesSpent(digits) >= MOST_ASKED) break
             val w = runCatching { dial(address, port) }.getOrNull() ?: continue
             if (w.peer == me.id) { w.close(); continue }
             try { return settle(w, hello().put("code", true), WRONG_CODE, digits) } catch (e: LinkException) { wrong = true } catch (_: IOException) { }
@@ -450,7 +474,10 @@ class Hub(file: File, private val host: LinkHost, private val port: Int = PORT) 
         try {
             w.write(hello)
             val theirs = expect(w, "hello")
-            if (code != null && !CodeCheck(w, me.id, code).run(asking = true)) throw LinkException(refused)
+            if (code != null) {
+                val check = CodeCheck(w, me.id, code)
+                try { if (!check.run(asking = true)) throw LinkException(refused) } finally { if (check.told) spend(code) }
+            }
             val a = w.read().message
             if (a?.type != "linked") throw LinkException(refused)
             link(w, theirs)
@@ -479,6 +506,8 @@ class Hub(file: File, private val host: LinkHost, private val port: Int = PORT) 
         const val PORT = 47821
         private const val UNKNOWN = "unknown"
         private const val WRONG_CODE = "That wasn't the code. The other device shows a new one now."
+        /** So many devices that seem to show a code are asked for the same digits. */
+        private const val MOST_ASKED = 3
         private const val HANDSHAKE_MS = 8_000
         private const val PING_MS = 3_000
         private const val SILENCE_MS = 20_000

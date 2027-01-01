@@ -46,10 +46,14 @@ internal fun cleanName(name: String): String = name.filter { !it.isISOControl() 
  * Six typed digits prove to both sides that there is nobody in between, without telling them to one who is: the way
  * Bluetooth does it when a number is typed ("passkey entry"). It goes through the digits bit by bit. For each bit both
  * first commit themselves to it, and only then open up. Somebody in between has to guess each bit, and a wrong guess ends
- * it; the digits are only used once, so the bits learned until then are worth nothing.
+ * it; the digits are only used once, so the bits learned until then are worth nothing. Both sides have to see to that:
+ * the one that shows them makes new ones, and the one where they were typed doesn't try them again.
  */
 internal class CodeCheck(private val wire: Wire, private val me: String, code: String) {
     private val number = code.toInt()
+    /** The side where the digits were typed has opened up at least one bit. */
+    var told = false
+        private set
 
     /** Commits to one bit, and to the certificates that this side sees. */
     private fun seal(nonce: ByteArray, from: String, to: String, round: Int, bit: Int): String =
@@ -73,7 +77,7 @@ internal class CodeCheck(private val wire: Wire, private val me: String, code: S
             val mine = seal(nonce, me, wire.peer, round, number shr round and 1)
             if (asking) {
                 tell("seal", mine); val theirs = hear("seal")
-                tell("open", nonce.hex()); if (!opens(hear("open"), theirs, round)) return false
+                told = true; tell("open", nonce.hex()); if (!opens(hear("open"), theirs, round)) return false
             } else {
                 val theirs = hear("seal"); tell("seal", mine)
                 if (!opens(hear("open"), theirs, round)) return false

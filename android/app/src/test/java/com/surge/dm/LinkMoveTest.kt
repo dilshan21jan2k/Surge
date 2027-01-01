@@ -358,7 +358,7 @@ class LinkMoveTest {
     @Test fun `an unfinished torrent goes on elsewhere`() {
         native()
         val big = Random(9).nextBytes(48 shl 20)
-        val s = TorrentSwarm(work, 47931, big, 1 shl 20).also { swarm = it }
+        val s = TorrentSwarm(work, 47991, big, 1 shl 20).also { swarm = it }
         val t = s.hybrid()
         s.share(t, List(4) { { big } })
         val id = torrentBegin(t, 12L shl 20)

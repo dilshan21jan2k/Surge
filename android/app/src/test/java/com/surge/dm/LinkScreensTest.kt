@@ -147,6 +147,28 @@ class LinkScreensTest {
         assertTrue(there("Delete download?"))
     }
 
+    /** What is downloading is drawn anew all the time, also while it slides back. */
+    private fun whileItDownloads(frames: Int = 60) = repeat(frames) {
+        DownloadStore.update(1) { it.copy(downloadedBytes = it.downloadedBytes + 100_000) }
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(); rule.mainClock.advanceTimeBy(16)
+    }
+
+    @Test fun `sliding a running download asks one thing, once`() {
+        home()
+        val card = rule.onNodeWithText("ubuntu-24.04.3-desktop-amd64.iso")
+        card.performTouchInput { swipeRight() }; whileItDownloads(); settle()
+        assertEquals(listOf(listOf(1L)), asked)
+        assertTrue("sending isn't deleting", !there("Delete download?"))
+        // To the left it asks whether to delete, and after Cancel it doesn't ask again.
+        card.performTouchInput { swipeLeft() }; whileItDownloads(); assertTrue(there("Delete download?"))
+        rule.onAllNodesWithText("Cancel").onLast().performClick(); whileItDownloads(); settle()
+        assertTrue("it asked again", !there("Delete download?"))
+        assertEquals(1, asked.size)
+        // And once more, both ways.
+        card.performTouchInput { swipeRight() }; whileItDownloads(); assertEquals(2, asked.size)
+        card.performTouchInput { swipeLeft() }; whileItDownloads(); assertTrue(there("Delete download?"))
+    }
+
     @Test @Config(qualifiers = "w360dp-h800dp-xhdpi") fun `several are marked and go together`() {
         home()
         rule.onNodeWithText("Fedora-Workstation-Live-43").performTouchInput { longClick() }; settle()

@@ -487,6 +487,9 @@ private fun DownloadCard(
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val swipe = rememberSwipeToDismissBoxState()
+    // A card that is drawn anew while it slides back, as one that downloads is all the time, reports its slide again.
+    var slidingBack by remember { mutableStateOf(false) }
+    fun slideBack() { slidingBack = true; scope.launch { try { swipe.reset() } finally { slidingBack = false } } }
     val shape = groupShape(index, count)
     val gap = if (index == count - 1) 0.dp else 3.dp
     val cardColor by animateColorAsState(
@@ -521,7 +524,11 @@ private fun DownloadCard(
             enableDismissFromEndToStart = !leaving,
             gesturesEnabled = !selecting,
             onDismiss = { to ->
-                if (to == SwipeToDismissBoxValue.StartToEnd) { onSend(); scope.launch { swipe.reset() } } else confirmDelete = true
+                if (!slidingBack) when (to) {
+                    SwipeToDismissBoxValue.StartToEnd -> { slideBack(); onSend() }
+                    SwipeToDismissBoxValue.EndToStart -> confirmDelete = true
+                    SwipeToDismissBoxValue.Settled -> Unit
+                }
             },
         ) {
         GroupCard(
@@ -637,7 +644,7 @@ private fun DownloadCard(
         }
     }
     if (confirmRestart) StartOverDialog(item, onDismiss = { confirmRestart = false })
-    if (confirmDelete) DeleteDialog(item, onDismiss = { confirmDelete = false; scope.launch { swipe.reset() } })
+    if (confirmDelete) DeleteDialog(item, onDismiss = { confirmDelete = false; slideBack() })
 }
 
 private fun sendTo(near: List<Device>) = "Send to " + (near.singleOrNull()?.name ?: "another device")

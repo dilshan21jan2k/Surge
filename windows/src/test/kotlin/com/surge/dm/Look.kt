@@ -170,7 +170,9 @@ object Look {
             linked("l-way-narrow", transfers = listOf(move()), w = 640, h = 560); linked("l-way-none", transfers = listOf(move { it.copy(sending = false, itemId = 0) })) { Ui.list(Type.ARCHIVES); Ui.query = "zzz" }
             linked("l-steps", transfers = listOf(move())) { Ui.details = 1; Ui.over = Over.Transfers(listOf("t1")) }; linked("l-steps-failed", transfers = listOf(move { it.copy(phase = Phase.FAILED, error = "Pixel 8 doesn't have enough space. It needs 3.60 GB, and 1.20 GB are free.") })) { Ui.over = Over.Transfers(listOf("t1")) }
             val arrived = Link.Notice("3.60 GB arrived from Pixel 8", "Paused · 2.30 GB still to download", 1); val failed = Link.Notice("Not sent to Pixel 8", "Pixel 8 doesn't have enough space. It needs 3.60 GB, and 1.20 GB are free.", 1, good = false)
-            linked("l-notice", notice = arrived) { Ui.details = 1 }; linked("l-notice-full", notice = arrived, w = 1920, h = 1032) { Ui.details = 1 }; linked("l-notice-small", notice = failed, w = 640, h = 560); linked("l-notice-dark", notice = failed) { Prefs.theme.set(2) }
+            val waits = { DownloadStore.update(1) { it.copy(status = Status.PAUSED, speed = 0) }; Ui.details = 1 }
+            linked("l-notice", notice = arrived) { waits() }; linked("l-notice-full", notice = arrived, w = 1920, h = 1032) { waits() }
+            linked("l-notice-small", notice = failed, w = 640, h = 560); linked("l-notice-dark", notice = failed) { Prefs.theme.set(2) }
             linked("l-ask", question = Link.Question(phone, "ubuntu-24.04.3-desktop-amd64.iso", (3.6 * GB).toLong(), false)); linked("l-leave", transfers = listOf(move())) { Ui.leaving = true }
         }
         // Posts with photos to choose from. "-tick": one of them is clicked.

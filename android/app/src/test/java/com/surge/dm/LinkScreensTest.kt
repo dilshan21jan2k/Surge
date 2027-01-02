@@ -283,7 +283,7 @@ class LinkScreensTest {
         Link.setForTests(listOf(pc), transfers = all)
         DownloadStore.update(1) { it.copy(status = Status.PAUSED, speed = 0) }
         show { TransferSheet(listOf("t1"), {}, preview = true) }; save("going")
-        assertTrue(there("58%") && there("Paused on this phone") && there("goes on from 61%") && there("Removed from this phone") && there("Hide"))
+        assertTrue(there("58%") && there("Paused on this phone") && there("can go on from 61%") && there("Removed from this phone") && there("Hide"))
         Link.setForTests(listOf(pc), transfers = listOf(sending(1, Phase.WAITING, lost = true))); settle(); save("going-lost")
         assertTrue(there("Connection lost"))
         DownloadStore.remove(1)

@@ -293,10 +293,11 @@ class ScheduleTest {
     /** Everything Surge's screens open goes through one place. */
     @Test
     fun noticesWhatItOpens() {
-        val activity = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).create().start().get()
+        val window = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).create().start()
         Prefs.shutdownWhenDone.set(true)
-        activity.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://example.org/")))
+        window.get().startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://example.org/")))
         assertTrue(Shutdown.openedSomethingForTests)
+        window.stop().destroy() // or it still listens in the tests after this one
     }
 
     @Test(timeout = 60_000)

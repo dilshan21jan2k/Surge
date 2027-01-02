@@ -41,7 +41,7 @@ Android 10 and newer
 
 **Between your devices**
 - Moves a download to another device in the same Wi-Fi: from PC to phone and back, between two PCs or between two phones.
-- A half-finished one goes on there from where it was, and nothing is fetched twice. On the PC it waits, paused, until you resume it.
+- A half-finished one waits there, paused, until you resume it, and goes on from where it was. Nothing is fetched twice.
 - Connect two devices once, with a code to scan or six digits to type. From then on they find each other.
 - Goes straight through your own network, encrypted. Nothing passes through the internet.
 

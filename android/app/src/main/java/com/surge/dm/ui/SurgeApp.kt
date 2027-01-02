@@ -23,6 +23,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -36,11 +38,31 @@ sealed interface Route {
     data class Page(val page: SettingsPage) : Route
     /** Looking for the code of another device. */
     data object Scan : Route
+
+    companion object {
+        /** The open pages stay when Android builds the screen anew, for other colors or another font size. */
+        val saver = listSaver<SnapshotStateList<Route>, String>(
+            save = { all -> all.map { r -> when (r) { Home -> "home"; Settings -> "settings"; Scan -> "scan"; is Detail -> "detail ${r.id}"; is Page -> "page ${r.page.name}" } } },
+            restore = { all ->
+                all.mapNotNull { s ->
+                    val of = s.substringAfter(' ', "")
+                    when (s.substringBefore(' ')) {
+                        "home" -> Home
+                        "settings" -> Settings
+                        "scan" -> Scan
+                        "detail" -> of.toLongOrNull()?.let(::Detail)
+                        "page" -> SettingsPage.entries.firstOrNull { it.name == of }?.let(::Page)
+                        else -> null
+                    }
+                }.takeIf { it.firstOrNull() == Home }?.toMutableStateList()
+            },
+        )
+    }
 }
 
 @Composable
 fun SurgeApp(pending: AddRequest?, openId: Long?, onConsumed: () -> Unit) {
-    val stack = remember { mutableStateListOf<Route>(Route.Home) }
+    val stack = rememberSaveable(saver = Route.saver) { mutableStateListOf(Route.Home) }
     var forward by remember { mutableStateOf(true) }
     // Stays when Android builds the screen anew, so a shared link isn't lost.
     var adding by rememberSaveable(stateSaver = Adding.saver) { mutableStateOf<Adding?>(null) }

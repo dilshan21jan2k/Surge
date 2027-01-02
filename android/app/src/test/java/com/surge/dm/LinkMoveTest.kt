@@ -156,6 +156,12 @@ class LinkMoveTest {
         waitFor("a part of it") { get(id)!!.downloadedBytes > 6 shl 20 }
         return id
     }
+    /** What came from the other device waits until it's started. */
+    private fun waits(id: Long) {
+        Thread.sleep(500)
+        get(id)!!.let { assertEquals(Status.PAUSED, it.status); assertFalse(it.held) }; assertEquals(0, DownloadEngine.running)
+        DownloadEngine.resume(id)
+    }
     private fun finished(id: Long): DownloadItem {
         slow = 0
         waitFor("finished") { get(id)!!.status in setOf(Status.COMPLETED, Status.FAILED) }
@@ -191,7 +197,9 @@ class LinkMoveTest {
         assertEquals(Phase.DONE, pc.back(pc.came.single()).phase)
         val item = DownloadStore.items.value.single()
         assertEquals("film (1).bin", item.fileName); assertEquals("a=b", item.cookies); assertEquals("https://films.example/", item.referer)
-        said().let { assertTrue("$it", it.title.endsWith("arrived from Home PC") && it.text.startsWith("Downloading the other")) }
+        said().let { assertTrue("$it", it.title.endsWith("arrived from Home PC") && it.text.startsWith("Paused · ") && it.text.endsWith(" still to download")) }
+        assertEquals(had, item.downloadedBytes); assertEquals("nothing before it's started", 0, sent.get())
+        waits(item.id)
         val done = finished(item.id)
         assertArrayEquals(data, done.file.readBytes())
         assertTrue("$had were here, ${sent.get()} sent", sent.get() <= data.size - had + 2 * 1024 * 1024)
@@ -227,6 +235,7 @@ class LinkMoveTest {
         // Only the link comes back: a new download from the beginning.
         assertEquals(Phase.DONE, pc.back(pc.came.last()).phase)
         val new = DownloadStore.items.value.first { it.id != id }
+        waits(new.id)
         assertArrayEquals(data, finished(new.id).file.readBytes())
     }
 
@@ -301,7 +310,9 @@ class LinkMoveTest {
         assertEquals(0, dir.list()!!.size); assertTrue(File(app.noBackupFilesDir, "arriving").list()!!.isEmpty())
         ask(true); t = pc.back(what)
         assertEquals(t.error, Phase.DONE, t.phase)
-        assertArrayEquals(data, finished(DownloadStore.items.value.single().id).file.readBytes())
+        val last = DownloadStore.items.value.single().id
+        waits(last)
+        assertArrayEquals(data, finished(last).file.readBytes())
     }
 
     @Test fun `shutting down calls it off and the download waits for the next start`() {
@@ -332,12 +343,21 @@ class LinkMoveTest {
             val hits = site.hits.count { it.path.endsWith(".ts") }
             assertEquals(Phase.DONE, pc.back(what).phase)
             val item = DownloadStore.items.value.single()
+            assertEquals("the pieces are still there", what.first.parts.size, StreamDownloader.tempDir(app, item.id).list()!!.size)
+            waits(item.id)
             val done = finished(item.id)
             assertEquals("My film.mp4", done.fileName); assertTrue(done.file.length() > 10_000)
             assertEquals("Only the finished file is left", listOf("My film.mp4"), dir.list()!!.toList())
             val all = site.hits.filter { it.path.endsWith(".ts") }
             println("pieces fetched: $hits, then ${all.size - hits}, of ${all.map { it.path }.toSet().size}")
             assertTrue("What was here isn't fetched again", all.size - hits < all.map { it.path }.toSet().size)
+            // Finished, it goes there and back as one file, with its own name.
+            val film = done.file.readBytes()
+            gone(Link.send(done.id, near, linkOnly = false, move = true)!!)
+            waitFor("removed here") { get(done.id) == null }
+            assertEquals(Phase.DONE, pc.back(pc.came.last()).phase)
+            val back = DownloadStore.items.value.single()
+            assertEquals(Status.COMPLETED, back.status); assertEquals(listOf("My film.mp4"), dir.list()!!.toList()); assertArrayEquals(film, back.file.readBytes())
         } finally { site.close() }
     }
 
@@ -376,6 +396,7 @@ class LinkMoveTest {
         val before = s.sent()
         assertEquals(Phase.DONE, pc.back(pc.came.single()).phase)
         val item = DownloadStore.items.value.single()
+        waits(item.id)
         waitFor("goes on") { get(item.id)!!.status == Status.DOWNLOADING }
         val start = get(item.id)!!.downloadedBytes
         // The same one a second time is refused.
@@ -418,6 +439,7 @@ class LinkMoveTest {
         File(dir, "Album").mkdirs(); File(dir, "Album/mine.txt").writeText("mine")
         assertEquals(Phase.DONE, pc.back(pc.came.single()).phase)
         val item = DownloadStore.items.value.single()
+        waits(item.id)
         assertEquals(File(dir, "Album (1)").path, item.dir)
         some.forEach { (n, b) -> if (b.isNotEmpty()) assertArrayEquals(b, File(item.dir, n).readBytes()) }
         assertEquals(listOf("mine.txt"), File(dir, "Album").list()!!.toList())

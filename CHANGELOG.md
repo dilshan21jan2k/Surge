@@ -5,6 +5,10 @@
 - Finished videos that come from another device get their right name. Those that Surge 1.0.9 left as ".mp4.surge" are renamed at the next start.
 - Surge keeps the computer less busy while something in the list is paused.
 
+## Android 1.0.32
+- An unfinished download or a link that comes from another device waits in the list, paused, until you resume it.
+- The page you have open stays open when the phone changes its colors or its text size.
+
 ## Windows 1.0.9
 - Connect your devices: in the same Wi-Fi, downloads move between PC and phone, or between two PCs, and go on there from where they were.
 - Open "Connected devices" above "Settings" to begin. A phone needs Surge 1.0.31.

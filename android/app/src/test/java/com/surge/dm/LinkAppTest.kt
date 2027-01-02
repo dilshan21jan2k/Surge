@@ -1,6 +1,7 @@
 package com.surge.dm
 
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -105,6 +106,26 @@ class LinkAppTest : LinkHost {
         assertEquals(1, Link.devices.value.size)
         hub.forget(other.id)
         until("it knows") { there("Removed there") }
+    }
+
+    @Test fun `the open page stays when Android builds the screen anew`() {
+        rule.mainClock.autoAdvance = false
+        val again = StateRestorationTester(rule)
+        again.setContent { SurgeTheme { SurgeApp(null, null, {}) } }; settle()
+        fun anew() { again.emulateSavedInstanceStateRestore(); settle() }
+        rule.onNodeWithContentDescription("Connect a device").performClick(); settle(10)
+        anew(); assertTrue(there("Type the code instead"))
+        tap("Type the code instead"); anew(); assertTrue(there("Type the code") && there("Scan code"))
+        tap("Cancel"); anew()
+        rule.onNodeWithContentDescription("Back").performClick(); settle(10); assertTrue(there("two.bin"))
+        rule.onNodeWithContentDescription("Settings").performClick(); settle(10); tap("Downloads"); anew(); assertTrue(there("Downloads at the same time"))
+        repeat(2) { rule.onNodeWithContentDescription("Back").performClick(); settle(10) }
+        assertTrue(there("two.bin"))
+        // The details of a download that is gone by then: back to the list.
+        rule.onNodeWithText("two.bin").performTouchInput { longClick() }; settle(); rule.mainClock.advanceTimeBy(500)
+        fun details() = rule.onAllNodesWithText("Active time", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        assertTrue(!details()); tap("Details"); anew(); assertTrue(details() && !there("three.bin"))
+        DownloadStore.remove(2); anew(); assertTrue(there("three.bin") && !details())
     }
 
     @Test fun `linked with the typed code, then one and two more are moved`() {

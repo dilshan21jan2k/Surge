@@ -366,7 +366,7 @@ private fun stepsOf(t: Transfer, item: DownloadItem?, before: DownloadItem?): Li
         else -> buildList {
             add(if (finished || t.linkOnly && !t.move) "Ready on this phone" else "Paused on this phone")
             add(if (t.linkOnly) "Sending the link" else if (finished) "Sending the file" else "Sending the downloaded part")
-            add(if (finished && !t.linkOnly) "$name checks it" else if (t.linkOnly) "$name takes it over" else "$name checks it and goes on$percent")
+            add(if (finished && !t.linkOnly) "$name checks it" else if (t.linkOnly) "$name takes it over" else "$name checks it and can go on$percent")
             if (t.move) add("Removed from this phone")
         }
     }
@@ -695,7 +695,7 @@ private fun Receiving() {
         }
     }
     SectionHeader("Receiving")
-    SwitchRow(Icons.Rounded.DownloadDone, "Receive without asking", "Only from devices you connected", Prefs.receiveFreely, 0, 2)
+    SwitchRow(Icons.Rounded.DownloadDone, "Receive without asking", "Only from devices you connected. What isn't finished waits until you resume it.", Prefs.receiveFreely, 0, 2)
     SettingsRow(
         Icons.Rounded.Folder, "Save received downloads to", if (dir.isBlank()) "Same as other downloads: ${Storage.pretty(usual)}" else Storage.pretty(dir), 1, 2, onClick = { pick.launch(null) },
         trailing = { if (dir.isNotBlank()) IconButton({ Prefs.receiveDir.set("") }) { Icon(Icons.Rounded.Close, "Same as other downloads") } },

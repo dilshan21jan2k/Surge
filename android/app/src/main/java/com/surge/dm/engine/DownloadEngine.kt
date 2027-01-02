@@ -348,14 +348,17 @@ object DownloadEngine {
         delete(id, deleteFile = true)
     }
 
-    /** A download that came from another device, which removes its own once this is through. */
+    /**
+     * A download that came from another device, which removes its own once this is through.
+     * What isn't finished waits, paused, until it's started here.
+     */
     internal fun takeIn(item: DownloadItem) {
-        DownloadStore.add(if (item.status == Status.COMPLETED) item else item.copy(status = Status.QUEUED, queueKey = front()))
+        DownloadStore.add(if (item.status == Status.COMPLETED) item else item.copy(status = Status.PAUSED, queueKey = front()))
         if (!DownloadStore.secure()) {
             DownloadStore.remove(item.id)
             throw LinkException("The other device can't save its list of downloads. Its storage may be full.")
         }
-        if (item.status == Status.COMPLETED) Thumbs.completed(item) else { Thumbs.prepare(item); kick() }
+        if (item.status == Status.COMPLETED) Thumbs.completed(item) else Thumbs.prepare(item)
     }
 
     fun restart(id: Long) {

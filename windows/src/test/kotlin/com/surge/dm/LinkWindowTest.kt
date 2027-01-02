@@ -243,7 +243,7 @@ class LinkWindowTest {
     }
 
     @Test fun `what arrives is said at the bottom left, for a moment, and a click shows it`() {
-        half(); half(2); frames(20); val n = Link.Notice("4.00 MB arrived from Blue phone", "Downloading the other 2.00 MB", 1)
+        half(); half(2); frames(20); val n = Link.Notice("4.00 MB arrived from Blue phone", "Paused · 2.00 MB still to download", 1)
         Link.setForTests(notice = n); frames(40); save("notice")
         // It waits for the mouse.
         mouse(PointerEventType.Move, 420f, 720f); val end = System.currentTimeMillis() + 7000; while (System.currentTimeMillis() < end) { frames(1); Thread.sleep(20) }; assertNotNull("as long as the mouse is on it", Link.notice.value)

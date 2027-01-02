@@ -173,8 +173,9 @@ internal class Arrival(private val app: Context, private val offer: Offer) : Inc
                 val state = offer.parts.indexOfFirst { it.role == "state" }.takeIf { it >= 0 }?.let { files[it].readBytes() }
                 done = done.copy(torrentFile = TorrentEngine.takeIn(id, torrent!!, state, came.optLong("stateDone", -1)), totalBytes = plan.size, resumable = true)
             }
-            item.kind == Kind.STREAM && files.isNotEmpty() -> Storage.hide(StreamDownloader.tempDir(app, item))
+            // First of all: a finished video is one file, and not in pieces any more.
             finished -> if (!item.tempFile.moveTo(item.file)) throw IOException("Can't write to ${Storage.pretty(item.dir)}")
+            item.kind == Kind.STREAM && files.isNotEmpty() -> Storage.hide(StreamDownloader.tempDir(app, item))
         }
         if (finished) done = done.copy(status = Status.COMPLETED, completedAt = System.currentTimeMillis(), downloadedBytes = done.totalBytes)
         try { DownloadEngine.takeIn(done) } catch (e: Exception) {
@@ -198,6 +199,11 @@ internal class Arrival(private val app: Context, private val offer: Offer) : Inc
             folders.forEach { it.delete() } // only if it's empty
             note.delete()
         }
+
+        /** Surge 1.0.9 left finished videos that came from another device under the name they have while they arrive. */
+        fun nameVideos() = DownloadStore.items.value
+            .filter { it.kind == Kind.STREAM && it.status == Status.COMPLETED && it.fileName.isNotBlank() && !it.file.exists() && it.tempFile.isFile && it.tempFile.length() == it.totalBytes }
+            .forEach { it.tempFile.moveTo(it.file) }
 
         /** What was on its way when Surge was ended. */
         fun cleanUp(app: Context) = notes(app).listFiles()?.filter { it.extension != "state" }?.forEach { note ->

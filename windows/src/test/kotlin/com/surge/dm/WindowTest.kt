@@ -12,6 +12,10 @@ import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import com.surge.dm.data.DownloadStore
 import com.surge.dm.data.Prefs
 import com.surge.dm.data.Status
@@ -120,6 +124,36 @@ class WindowTest {
         bars().let { assertTrue("there for the mouse: $it", it.first > 100 && it.second == 0) }
         val before = Ui.details; drag(719f, 200f, 0); assertEquals(before, Ui.details)
         mouse(PointerEventType.Move, 420f, 600f); wait(2900); assertEquals("and gone after it", 0 to 0, bars())
+    }
+
+    /** While nothing goes on nothing is drawn either, whatever waits in the list: a window that draws all the time keeps the computer busy. */
+    @Test fun restsWhenNothingMoves() {
+        val one = DownloadStore.get(1)!!
+        DownloadStore.items.value.forEach { DownloadStore.remove(it.id) }
+        Status.entries.filter { it != Status.DOWNLOADING && it != Status.CONNECTING && it != Status.SAVING }.forEachIndexed { i, st -> DownloadStore.add(one.copy(id = 60L + i, fileName = "$st.zip", status = st, speed = 0, downloadedBytes = one.totalBytes / (i + 2))) }
+        DownloadStore.add(one.copy(id = 80, kind = com.surge.dm.data.Kind.TORRENT, fileName = "Nobody yet", status = Status.PAUSED, speed = 0, totalBytes = -1, downloadedBytes = 0, segments = emptyList()))
+        for (details in listOf(null, 60L, 61L)) {
+            Ui.details = details; frames(120)
+            val end = System.currentTimeMillis() + 8_000
+            var still = 0
+            while (still < 30 && System.currentTimeMillis() < end) { frames(1); Thread.sleep(4); still = if (scene.hasInvalidations()) 0 else still + 1 }
+            assertTrue("it rests with the details of $details", still >= 30)
+        }
+    }
+
+    /** The line of something that is through is flat, also if it was through in no time. */
+    @Test fun lineGetsFlat() {
+        var now by androidx.compose.runtime.mutableStateOf(0f to true)
+        val line = ImageComposeScene(300, 40, Density(1f), screen) { SurgeTheme { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.padding(top = 10.dp)) { com.surge.dm.ui.components.WavyProgress(now.first, now.second) } } }
+        fun run(n: Int) = repeat(n) { work(); line.render(t).close(); t += 16_666_667; Thread.sleep(2) }
+        fun height(): Int = line.render(t).use { i -> val b = org.jetbrains.skia.Bitmap.makeFromImage(i); (0 until 40).count { y -> (20 until 180).any { x -> b.getColor(x, y) != b.getColor(0, 0) } } }
+        try {
+            run(20); now = 0.5f to true; run(120); val wavy = height()
+            now = 0.5f to false; run(120); val flat = height()
+            assertTrue("$wavy, then $flat", flat in 3..6 && wavy > flat + 2)
+            for (quick in 1..40 step 3) { now = 0.5f to true; run(quick); now = 0.5f to false; run(140); assertEquals("moved for $quick pictures", flat, height()) }
+            for (quick in 1..40 step 3) { now = 0f to true; run(90); now = 1f to true; run(quick); now = 1f to false; run(140); assertEquals("through after $quick pictures", flat, height()) }
+        } finally { line.close() }
     }
 
     /** The round sign at the corner of a picture stands out of it, and is whole: at rest, and while something fades. */

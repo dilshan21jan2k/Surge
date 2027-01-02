@@ -1,7 +1,9 @@
 package com.surge.dm.ui.components
 
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -115,9 +117,13 @@ fun WavyProgress(progress: Float?, moving: Boolean, modifier: Modifier = Modifie
     else {
         val now by animateFloatAsState(progress, label = "progress")
         val flat: (Float) -> Float = { 0f }
+        // A wave that goes on draws the window again and again, also when it's flat. So it ends a moment after the movement: by then it's flat.
+        var waves by remember { mutableStateOf(moving) }
+        LaunchedEffect(moving) { if (waves && !moving) animate(0f, 1f, animationSpec = tween(700)) { _, _ -> }; waves = moving }
         LinearWavyProgressIndicator(
             { now }, modifier.fillMaxWidth(), if (moving) scheme.primary else scheme.outline, track, stopSize = 0.dp,
             amplitude = if (moving) WavyProgressIndicatorDefaults.indicatorAmplitude else flat,
+            waveSpeed = if (moving || waves) WavyProgressIndicatorDefaults.LinearDeterminateWavelength else 0.dp,
         )
     }
 }

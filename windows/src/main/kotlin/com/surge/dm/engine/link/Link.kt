@@ -81,6 +81,7 @@ object Link : LinkHost {
         app = context.applicationContext
         scope.launch {
             runCatching { Arrival.cleanUp(app) }
+            runCatching { Arrival.nameVideos() }
             if (book().isFile) hub()
         }
     }
@@ -169,11 +170,11 @@ object Link : LinkHost {
         return when {
             t.phase == Phase.FAILED -> Notice(if (t.sending) "Not sent to $name" else "Didn't arrive from $name", t.error ?: t.title, t.itemId.takeIf { t.sending }, good = false)
             t.sending -> Notice(if (t.move) "Moved to $name" else "Shared with $name", t.title, t.itemId.takeIf { !t.move })
-            t.linkOnly -> Notice("$name sent a download", item?.fileName?.ifBlank { null } ?: t.title, item?.id)
+            t.linkOnly -> Notice("$name sent a download", "Paused · ${item?.fileName?.ifBlank { null } ?: t.title}", item?.id)
             item?.status == Status.COMPLETED || item == null -> Notice("Arrived from $name", t.title, item?.id)
             else -> {
                 val rest = item.totalBytes - item.downloadedBytes
-                Notice("${formatBytes(t.total)} arrived from $name", if (item.kind != Kind.STREAM && rest > 0) "Downloading the other ${formatBytes(rest)}" else "Downloading the rest", item.id)
+                Notice("${formatBytes(t.total)} arrived from $name", if (item.kind != Kind.STREAM && rest > 0) "Paused · ${formatBytes(rest)} still to download" else "Paused · the rest is still to download", item.id)
             }
         }
     }

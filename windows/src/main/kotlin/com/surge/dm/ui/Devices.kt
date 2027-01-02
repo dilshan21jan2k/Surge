@@ -579,7 +579,7 @@ private fun stepsOf(t: Transfer, item: DownloadItem?): List<Pair<Step, String>> 
     val lines = if (!t.sending) listOf("Asked and accepted", if (t.linkOnly) "Receiving the link" else "Receiving the data", "Checking it") else buildList {
         add(if (finished || t.linkOnly && !t.move) "Ready on this PC" else "Paused on this PC")
         add(if (t.linkOnly) "Sending the link" else if (finished) "Sending the file" else "Sending the downloaded part")
-        add(if (finished && !t.linkOnly) "$name checks it" else if (t.linkOnly) "$name takes it over" else "$name checks it and goes on$percent")
+        add(if (finished && !t.linkOnly) "$name checks it" else if (t.linkOnly) "$name takes it over" else "$name checks it and can go on$percent")
         if (t.move) add("Removed from this PC")
     }
     return lines.mapIndexed { i, text -> (if (i < at) Step.DONE else if (i == at) Step.NOW else Step.TODO) to text }

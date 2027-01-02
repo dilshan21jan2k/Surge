@@ -142,7 +142,7 @@ object Look {
             }
             window("w-torrent", 1360, 800, mouse = Mouse(1060f, 500f, wheel = 24f)) { page { Ui.details = 2 } }
             window("w-song", 1360, 800) { page { Prefs.theme.set(2); Ui.details = 7 } }
-            window("w-update", 1360, 800) { page { Updates.setForTests(Updates.State.Ready(Updates.News("1.0.9", "", 1, "", listOf("Connect your devices: in the same Wi-Fi, downloads move between PC and phone, or between two PCs, and go on there from where they were.", "Open \"Connected devices\" above \"Settings\" to begin. A phone needs Surge 1.0.31.", "You choose whether a download moves or stays here too.", "Everything goes straight from one device to the other, encrypted.")))); Ui.over = Over.Update } }
+            window("w-update", 1360, 800) { page { Updates.setForTests(Updates.State.Ready(Updates.News("1.0.10", "", 1, "", listOf("Downloads that come from another device wait in the list, paused, until you resume them.", "Finished videos that come from another device get their right name. Those that Surge 1.0.9 left as \".mp4.surge\" are renamed at the next start.", "Surge keeps the computer less busy while something in the list is paused.")))); Ui.over = Over.Update } }
             window("w-settings", 1360, 800) { page { Ui.openSettings() } }
         }
         // Linked devices. What goes on is only said so: nothing is sent.
@@ -169,7 +169,7 @@ object Look {
             linked("l-way", transfers = listOf(move())) { Ui.details = 1 }; linked("l-way-full", transfers = listOf(move()), w = 1920, h = 1032) { Ui.details = 1 }; linked("l-way-two", transfers = listOf(move(), Transfer("t2", "aa", "blender", true, true, itemId = 4))) { Prefs.theme.set(2) }
             linked("l-way-narrow", transfers = listOf(move()), w = 640, h = 560); linked("l-way-none", transfers = listOf(move { it.copy(sending = false, itemId = 0) })) { Ui.list(Type.ARCHIVES); Ui.query = "zzz" }
             linked("l-steps", transfers = listOf(move())) { Ui.details = 1; Ui.over = Over.Transfers(listOf("t1")) }; linked("l-steps-failed", transfers = listOf(move { it.copy(phase = Phase.FAILED, error = "Pixel 8 doesn't have enough space. It needs 3.60 GB, and 1.20 GB are free.") })) { Ui.over = Over.Transfers(listOf("t1")) }
-            val arrived = Link.Notice("3.60 GB arrived from Pixel 8", "Downloading the other 2.30 GB", 1); val failed = Link.Notice("Not sent to Pixel 8", "Pixel 8 doesn't have enough space. It needs 3.60 GB, and 1.20 GB are free.", 1, good = false)
+            val arrived = Link.Notice("3.60 GB arrived from Pixel 8", "Paused · 2.30 GB still to download", 1); val failed = Link.Notice("Not sent to Pixel 8", "Pixel 8 doesn't have enough space. It needs 3.60 GB, and 1.20 GB are free.", 1, good = false)
             linked("l-notice", notice = arrived) { Ui.details = 1 }; linked("l-notice-full", notice = arrived, w = 1920, h = 1032) { Ui.details = 1 }; linked("l-notice-small", notice = failed, w = 640, h = 560); linked("l-notice-dark", notice = failed) { Prefs.theme.set(2) }
             linked("l-ask", question = Link.Question(phone, "ubuntu-24.04.3-desktop-amd64.iso", (3.6 * GB).toLong(), false)); linked("l-leave", transfers = listOf(move())) { Ui.leaving = true }
         }

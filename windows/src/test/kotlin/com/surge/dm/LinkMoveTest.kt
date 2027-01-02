@@ -151,6 +151,14 @@ class LinkMoveTest {
         waitFor("a part of it") { get(id)!!.downloadedBytes > 6 shl 20 }
         return id
     }
+    /** What has arrived waits, and nothing of it is fetched before somebody resumes it. */
+    private fun waits(id: Long) {
+        val at = get(id)!!; val n = sent.get()
+        Thread.sleep(600)
+        assertEquals(Status.PAUSED, get(id)!!.status); assertFalse(at.held); assertEquals(at.downloadedBytes, get(id)!!.downloadedBytes)
+        assertEquals(0, DownloadEngine.running); assertEquals(n, sent.get())
+        DownloadEngine.resume(id)
+    }
     private fun finished(id: Long): DownloadItem {
         slow = 0
         waitFor("finished") { get(id)!!.status in setOf(Status.COMPLETED, Status.FAILED) }
@@ -186,7 +194,8 @@ class LinkMoveTest {
         assertEquals(Phase.DONE, pc.back(pc.came.single()).phase)
         val item = DownloadStore.items.value.single()
         assertEquals("film (1).bin", item.fileName); assertEquals("a=b", item.cookies); assertEquals("https://films.example/", item.referer)
-        said().let { assertTrue("$it", it.title.endsWith("arrived from Blue phone") && it.text.startsWith("Downloading the other")) }
+        said().let { assertTrue("$it", it.title.endsWith("arrived from Blue phone") && it.text.startsWith("Paused · ") && it.text.endsWith(" still to download")) }
+        waits(item.id)
         val done = finished(item.id)
         assertArrayEquals(data, done.file.readBytes())
         assertTrue("$had were here, ${sent.get()} sent", sent.get() <= data.size - had + 2 * 1024 * 1024)
@@ -222,6 +231,8 @@ class LinkMoveTest {
         // Only the link comes back: a new download from the beginning.
         assertEquals(Phase.DONE, pc.back(pc.came.last()).phase)
         val new = DownloadStore.items.value.first { it.id != id }
+        assertEquals("Paused · film.bin", said().text)
+        waits(new.id)
         assertArrayEquals(data, finished(new.id).file.readBytes())
     }
 
@@ -272,7 +283,7 @@ class LinkMoveTest {
         assertEquals(0, dir.list()!!.size); assertTrue(File(app.noBackupFilesDir, "arriving").list()!!.isEmpty())
         ask(true); t = pc.back(what)
         assertEquals(t.error, Phase.DONE, t.phase)
-        assertArrayEquals(data, finished(DownloadStore.items.value.single().id).file.readBytes())
+        DownloadStore.items.value.single().id.let { waits(it); assertArrayEquals(data, finished(it).file.readBytes()) }
     }
 
     @Test fun `shutting down calls it off and the download waits for the next start`() {
@@ -303,12 +314,26 @@ class LinkMoveTest {
             val hits = site.hits.count { it.path.endsWith(".ts") }
             assertEquals(Phase.DONE, pc.back(what).phase)
             val item = DownloadStore.items.value.single()
+            waits(item.id)
             val done = finished(item.id)
             assertEquals("My film.mp4", done.fileName); assertTrue(done.file.length() > 10_000)
             assertEquals("Only the finished file is left", listOf("My film.mp4"), dir.list()!!.toList())
             val all = site.hits.filter { it.path.endsWith(".ts") }
             println("pieces fetched: $hits, then ${all.size - hits}, of ${all.map { it.path }.toSet().size}")
             assertTrue("What was here isn't fetched again", all.size - hits < all.map { it.path }.toSet().size)
+            // Finished it goes there and back as one file, under its own name.
+            val video = done.file.readBytes()
+            gone(Link.send(item.id, near, linkOnly = false, move = true)!!)
+            waitFor("removed here") { get(item.id) == null }
+            assertEquals(Phase.DONE, pc.back(pc.came.last()).phase)
+            val last = DownloadStore.items.value.single()
+            assertEquals(Status.COMPLETED, last.status); assertEquals("My film.mp4", last.fileName)
+            assertEquals(listOf("My film.mp4"), dir.list()!!.toList()); assertArrayEquals(video, last.file.readBytes())
+            // As Surge 1.0.9 left it. Something unfinished with such a name isn't touched.
+            assertTrue(last.file.renameTo(last.tempFile))
+            DownloadStore.add(last.copy(id = 77, fileName = "Other.mp4", status = Status.PAUSED)); File(dir, "Other.mp4.surge").writeBytes(video)
+            com.surge.dm.engine.link.Arrival.nameVideos()
+            assertEquals(setOf("My film.mp4", "Other.mp4.surge"), dir.list()!!.toSet()); assertArrayEquals(video, last.file.readBytes())
         } finally { site.close() }
     }
 
@@ -345,6 +370,7 @@ class LinkMoveTest {
         val before = s.sent()
         assertEquals(Phase.DONE, pc.back(pc.came.single()).phase)
         val item = DownloadStore.items.value.single()
+        waits(item.id)
         waitFor("goes on") { get(item.id)!!.status == Status.DOWNLOADING }
         val start = get(item.id)!!.downloadedBytes
         // The same one a second time is refused.
@@ -391,6 +417,7 @@ class LinkMoveTest {
         some.forEach { (n, b) -> if (b.isNotEmpty()) assertArrayEquals(b, File(item.dir, n).readBytes()) }
         assertEquals(listOf("mine.txt"), File(dir, "Album").list()!!.toList())
         // libtorrent looks through it and knows what is there.
+        waits(item.id)
         waitFor("looked through") { get(item.id)!!.status == Status.DOWNLOADING && get(item.id)!!.downloadedBytes > 3_000_000 }
         // Only the link of a torrent from a file: the .torrent file goes along.
         gone(Link.send(item.id, near, linkOnly = true, move = false)!!)

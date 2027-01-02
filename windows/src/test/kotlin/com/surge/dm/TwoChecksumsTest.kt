@@ -196,6 +196,8 @@ class KeepsPeopleTest : TwoChecksums(47971) {
 
     @Test(timeout = 90_000)
     fun nobodyIsForgotten() = runBlocking {
+        // On a busy computer all four may still hold the old connection and refuse at once. Nobody would be asked again for a minute then.
+        TorrentEngine.retrySeconds = 5
         val t = swarm.hybrid()
         swarm.share(t, List(4) { { data } }, onePerAddress = true) { 256 shl 10 }
         // Only the link names the people: no tracker, no DHT.
@@ -208,6 +210,8 @@ class KeepsPeopleTest : TwoChecksums(47971) {
         }
         assertEquals(List(6) { 4 }, kept)
     }
+
+    @After fun asBefore() { TorrentEngine.retrySeconds = 60 }
 
     /** Whoever sent eight good pieces used to be taken for the worst of all, and was forgotten first. */
     @Test(timeout = 90_000)

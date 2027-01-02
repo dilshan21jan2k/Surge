@@ -1,0 +1,6 @@
+light 535a65 ffffff d1d7e4 192029 555a61 ffffff d1d4dd 1f242b faf9fc 1a1c1e e3e2e5 4b4b4e 777779 c7c6c9 ffffff f4f3f6 efedf0 e9e8ea e0dfe2 878c94 ffffff c5c9d2 1f242b
+light 525c4f ffffff d0dac9 192217 555b52 ffffff d0d7ca 1f251d fafaf4 1a1c19 e3e3de 4a4c48 767773 c7c7c2 ffffff f4f4ee eeeee9 e9e8e3 e0e0db 878e82 ffffff c5cbbf 1f251d
+light 9c4420 ffffff ffdbcf 7d2d0a 77574c ffffff ffdbcf 5d4035 fff8f6 231a16 f5ded6 53433e 85736d d8c2bb ffffff fff1ec fceae4 f7e4df f1dfd9 695e2f ffffff f2e2a7 50471a
+dark d5c4b2 271e13 56493c feebd9 ccbfb2 372f26 4c4339 f5e6d8 181512 ece4de 4a4642 c7c0bb 908a86 484440 100e0b 1e1b18 24211e 2d2926 3a3633 a09488 211a12 5d5349 fbebde
+dark b1c5ff 002c71 1c438f dae2ff c0c6dd 332d41 404659 dce2f9 131316 e4e2e6 49454f c5c6d0 8f9099 44464f 0e0e11 1b1b1f 1f1f23 2a2a2d 353438 debcdf 492532 583e5b fbd7fc
+dark f3f3f3 1f1f1f 4b4b4b eeeeee c1c1c1 303030 444444 e8e8e8 151515 e5e5e5 474747 c1c1c1 8b8b8b 444444 0e0e0e 1b1b1b 222222 2a2a2a 373737 969696 1b1b1b 555555 eeeeee

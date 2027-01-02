@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Makes the pictures for the page: the two buttons, both apps side by side for the top, and the same six screens of each app, for wide
-screens and for phones. README.md shows them.
+"""Makes the pictures for the page: the two buttons, both apps side by side for the top, both in several colors, the same six screens of
+each app, for wide screens and for phones, and the picture that stands beside a link to the page. README.md shows them.
+The moving ones are made by page_films.py.
 
     tools/page_pictures.py                                     puts the single pictures together again
     tools/page_pictures.py --windows FOLDER --android FOLDER   takes new ones from the apps first
 
 The new ones come from the apps themselves, with the same made-up downloads and in the same colors ("Slate"):
-  Windows   com.surge.dm.Look (windows/src/test) with -Dsurge.scale=2 and the names w-top w-list w-details w-video
-            w-torrent w-song w-update
+  Windows   com.surge.dm.Look (windows/src/test) with -Dsurge.scale=2 and the names w-top w-list w-photos w-song w-code w-schedule
+            w-update w-look. The last one also writes looks.txt, which belongs into android/app/src/test/resources.
   Android   the test PagePicturesTest, which writes android/build/shots/page-*.png
 Needs Python 3 with Pillow.
 """
@@ -21,8 +22,9 @@ PICTURES = HERE / "docs/pictures"
 FONT = str(HERE / "android/app/src/main/res/font/google_sans_flex_600.ttf")
 BACK, INK = (0xD3, 0xD8, 0xE1), (0x1A, 0x1C, 0x1E)
 # The same for both apps, so that they can be compared.
-SHOTS = [("list", "All in one list"), ("details", "Speed and details"), ("video", "Pick the quality"),
-         ("torrent", "Torrent piece map"), ("song", "Music with its cover"), ("update", "Updates itself")]
+SHOTS = [("list", "All in one list"), ("photos", "Photos of a post"), ("song", "Music with its cover"),
+         ("code", "Connect with a code"), ("schedule", "Downloads at night"), ("update", "Updates itself")]
+LOOKS = 6
 
 
 def rounded(size, corner, line=0):
@@ -35,21 +37,34 @@ def rounded(size, corner, line=0):
 
 def take(folder, system):
     """The screens as the app drew them, now with round corners."""
-    names = [n for n, _ in SHOTS]
-    for name in names + (["top"] if system == "windows" else []):
-        shot = Image.open(pathlib.Path(folder) / (("w-" if system == "windows" else "page-") + name + ".png")).convert("RGB")
+    start = pathlib.Path(folder) / ("w-" if system == "windows" else "page-")
+    whole = lambda name: Image.open(f"{start}{name}.png").convert("RGB")
+    shots = {name: whole(name) for name, _ in SHOTS}
+    if system == "windows":
+        shots["top"] = whole("top")
+    else:
+        shots["details"] = whole("details")
+    shots["looks"] = bands([whole(f"look{i + 1}") for i in range(LOOKS)])
+    for name, shot in shots.items():
         if system == "windows":
             shot.putalpha(rounded(shot.size, 24))
         else:
-            if shot.height < 1784:  # A window that comes up from below: with its handle, as high as the others.
-                whole = Image.new("RGB", (shot.width, 1784), shot.getpixel((2, 2)))
-                whole.paste(shot, (0, 1784 - shot.height))
-                whole.paste((0x47, 0x47, 0x49), (shot.width // 2 - 32, 72), rounded((64, 8), 4))
-                shot = whole
-            dark = sum(shot.getpixel((shot.width // 2, 4))) < 200
+            dark = sum(shot.getpixel((shot.width // 2, 4))[:3]) < 200
             shot.paste((0x40, 0x44, 0x4A) if dark else (0xC9, 0xCC, 0xD3), (0, 0), rounded(shot.size, 56, line=3))
             shot.putalpha(rounded(shot.size, 56))
         shot.save(PICTURES / ("windows.png" if name == "top" else f"{system}-{name}.png"), optimize=True)
+
+
+def bands(shots):
+    """The same screen in several colors: a slanting piece of each, from left to right."""
+    out, (w, h), fine = shots[0].copy(), shots[0].size, 3
+    lean = h * 0.16
+    for i, shot in enumerate(shots[1:], 1):
+        x = i * w / len(shots)
+        mask = Image.new("L", (w * fine, h * fine), 0)
+        ImageDraw.Draw(mask).polygon([((x + lean / 2) * fine, 0), (w * fine, 0), (w * fine, h * fine), ((x - lean / 2) * fine, h * fine)], fill=255)
+        out.paste(shot, (0, 0), mask.resize((w, h), Image.LANCZOS))
+    return out
 
 
 def place(out, shot, x, y):
@@ -159,6 +174,22 @@ def buttons():
         print(f"get-{system}.png", whole.size)
 
 
+def card():
+    """What other sites show beside a link to the page (Settings, Social preview): 1280 by 640, nothing see-through, under 1 MB."""
+    out = Image.new("RGB", (1280, 640), BACK)
+    draw = ImageDraw.Draw(out)
+    icon = Image.open(PICTURES / "icon.png").convert("RGBA").resize((112, 112), Image.LANCZOS)
+    out.paste(icon, (64, 104), icon)
+    draw.text((60, 236), "Surge", font=ImageFont.truetype(FONT, 104), fill=INK)
+    for i, line in enumerate(["A fast, good-looking", "download manager for", "Windows and Android."]):
+        draw.text((64, 378 + i * 46), line, font=ImageFont.truetype(FONT, 34), fill=(0x4B, 0x4B, 0x4E))
+    for file, width, x, y in (("windows-list.png", 1020, 496, 74), ("android-list.png", 226, 1004, 112)):
+        shot = Image.open(PICTURES / file).convert("RGBA")
+        place(out, shot.resize((width, round(shot.height * width / shot.width)), Image.LANCZOS), x, y)
+    out.save(PICTURES / "card.png", optimize=True)
+    print("card.png", out.size, (PICTURES / "card.png").stat().st_size)
+
+
 ask = argparse.ArgumentParser()
 ask.add_argument("--windows")
 ask.add_argument("--android")
@@ -169,6 +200,8 @@ if new.android:
     take(new.android, "android")
 buttons()
 top("top.png", ["windows.png", "android-list.png", "android-details.png"], 2400, 56, 40, 67)
+top("looks.png", ["windows-looks.png", "android-looks.png"], 2400, 56, 44, 67)
+card()
 sheet("windows", "windows-all.png", 2, 2000, 914, 60, 52, 38, 56)
 sheet("windows", "windows-all-phone.png", 1, 1080, 984, 48, 60, 46, 56)
 sheet("android", "android-all.png", 3, 2000, 470, 130, 56, 38, 56)

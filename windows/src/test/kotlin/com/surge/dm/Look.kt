@@ -1,6 +1,7 @@
 package com.surge.dm
 
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Density
 import com.surge.dm.data.*
 import com.surge.dm.engine.Updates
@@ -45,15 +46,15 @@ object Look {
         item(10, "Sprite_Fright-1080p.mp4", "https://studio.blender.org/films/sprite-fright.mp4", 512 * MB, 512 * MB, Status.COMPLETED)
     }
 
-    /** Where the mouse is, and whether it is held there, clicks once, or turns its wheel. */
-    private class Mouse(val x: Float, val y: Float, val hold: Boolean = false, val click: Boolean = false, val wheel: Float = 0f)
+    /** Where the mouse is, and whether it is held there, clicks once, or turns its wheel, and what it does after that. */
+    private class Mouse(val x: Float, val y: Float, val hold: Boolean = false, val click: Boolean = false, val wheel: Float = 0f, val next: Mouse? = null)
 
     private fun shot(name: String, out: File, w: Int, h: Int, frames: Int = 90, mouse: Mouse? = null, content: @androidx.compose.runtime.Composable () -> Unit) {
         val x = System.getProperty("surge.scale")?.toFloatOrNull() ?: 1f // 2 for pictures to show
         val scene = ImageComposeScene((w * x).toInt(), (h * x).toInt(), Density(x), content = content)
         var t = 0L
         repeat(frames) { scene.render(t).close(); t += 16_666_667; if (it % 10 == 0) Thread.sleep(12) }
-        mouse?.let { m ->
+        generateSequence(mouse) { it.next }.forEach { m ->
             val at = androidx.compose.ui.geometry.Offset(m.x * x, m.y * x)
             fun send(k: androidx.compose.ui.input.pointer.PointerEventType, down: Boolean) = scene.sendPointerEvent(k, at, buttons = androidx.compose.ui.input.pointer.PointerButtons(isPrimaryPressed = down), button = if (down) androidx.compose.ui.input.pointer.PointerButton.Primary else null, timeMillis = t / 1_000_000)
             send(androidx.compose.ui.input.pointer.PointerEventType.Move, false); repeat(20) { scene.render(t).close(); t += 16_666_667 }
@@ -72,6 +73,9 @@ object Look {
         scene.close()
         println("ok $name")
     }
+
+    /** Three photos are ticked, then down to all of them. */
+    private val PHOTOS = Mouse(432f, 438f, click = true, next = Mouse(762f, 438f, click = true, next = Mouse(927f, 438f, click = true, next = Mouse(680f, 420f, wheel = 6.1f))))
 
     @JvmStatic fun main(a: Array<String>) {
         val out = File(a[0]).apply { mkdirs() }
@@ -143,7 +147,28 @@ object Look {
             window("w-torrent", 1360, 800, mouse = Mouse(1060f, 500f, wheel = 24f)) { page { Ui.details = 2 } }
             window("w-song", 1360, 800) { page { Prefs.theme.set(2); Ui.details = 7 } }
             window("w-update", 1360, 800) { page { Updates.setForTests(Updates.State.Ready(Updates.News("1.0.10", "", 1, "", listOf("Downloads that come from another device wait in the list, paused, until you resume them.", "Finished videos that come from another device get their right name. Those that Surge 1.0.9 left as \".mp4.surge\" are renamed at the next start.", "Surge keeps the computer less busy while something in the list is paused.")))); Ui.over = Over.Update } }
-            window("w-settings", 1360, 800) { page { Ui.openSettings() } }
+            Link.setForTests(invitation = Invitation("3f".repeat(32), "Home PC", listOf("192.168.1.23"), 47821, "q83vEjRWeJASNFZ4mrze8A", "482913", 0))
+            window("w-code", 1360, 800) { page { Ui.openSettings(); Ui.page = com.surge.dm.ui.Page.DEVICES; Ui.over = Over.ShowCode(true) } }
+            Link.setForTests()
+            window("w-schedule", 1360, 800) { page { Prefs.scheduleStart.set(true); Prefs.startAt.set(60); Prefs.scheduleStop.set(true); Prefs.stopAt.set(7 * 60); Ui.openSettings(); Ui.page = com.surge.dm.ui.Page.SCHEDULE } }
+            Prefs.scheduleStart.set(false); Prefs.scheduleStop.set(false)
+            if (want.any { "w-photos".startsWith(it) }) {
+                val site = TestSite(); site.post(listOf("harbour", "crane", "ferry", "storm", "tide", "forest", "album"), null)
+                window("w-photos", 1360, 800, 700, PHOTOS) { page { Ui.over = Over.Add(AddRequest(site.base + "/posts/1")) } }
+                com.surge.dm.engine.youtube.Posts.more = emptyMap(); com.surge.dm.engine.youtube.Posts.facebook = "https://www.facebook.com"; site.close()
+            }
+            // The same window in some of the colors there are. What they are made of is written down for the phone's pictures.
+            if (want.any { it.startsWith("w-look") }) {
+                val looks = listOf("slate" to 1, "sage" to 1, "wallpaper" to 1, "stone" to 2, "blue" to 2, "black" to 2)
+                looks.forEachIndexed { i, (c, t) -> window("w-look${i + 1}", 1360, 800) { page { Ui.details = 1; Prefs.colors.set(c); Prefs.theme.set(t); SystemLook.setForTests(false, 0xCA5010, 0xC2603A) } } }
+                File(out, "looks.txt").writeText(looks.joinToString("") { (c, t) ->
+                    Prefs.colors.set(c); Prefs.theme.set(t); var line = ""
+                    ImageComposeScene(8, 8, Density(1f)) { SurgeTheme { line = with(scheme) { listOf(primary, onPrimary, primaryContainer, onPrimaryContainer, secondary, onSecondary, secondaryContainer, onSecondaryContainer, surface, onSurface, surfaceVariant, onSurfaceVariant,
+                        outline, outlineVariant, surfaceContainerLowest, surfaceContainerLow, surfaceContainer, surfaceContainerHigh, surfaceContainerHighest, tertiary, onTertiary, tertiaryContainer, onTertiaryContainer) }.joinToString(" ") { "%06x".format(it.toArgb() and 0xFFFFFF) } } }.run { render(0).close(); close() }
+                    (if (t == 2) "dark " else "light ") + line + "\n"
+                })
+            }
+window("w-settings", 1360, 800) { page { Ui.openSettings() } }
         }
         // Linked devices. What goes on is only said so: nothing is sent.
         if (want.any { it.startsWith("l-") }) {

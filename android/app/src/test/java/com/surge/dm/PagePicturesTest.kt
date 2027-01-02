@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.SystemUpdateAlt
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
@@ -23,6 +24,9 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -33,10 +37,19 @@ import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import android.graphics.Canvas
+import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.junit4.ComposeTestRule
+import androidx.compose.ui.test.hasContentDescription
+import com.surge.dm.engine.link.Invitation
+import com.surge.dm.engine.link.Link
+import com.surge.dm.ui.SettingsPage
+import com.surge.dm.ui.SettingsPageScreen
+import com.surge.dm.ui.ShowCodeSheet
 import androidx.compose.ui.unit.dp
 import com.surge.dm.data.ConnLive
 import com.surge.dm.data.DownloadItem
@@ -50,6 +63,8 @@ import com.surge.dm.data.TorrentLive
 import com.surge.dm.engine.NetworkMonitor
 import com.surge.dm.engine.Thumbs
 import com.surge.dm.engine.Updates
+import com.surge.dm.engine.youtube.Posts
+import com.surge.dm.engine.youtube.Sites
 import com.surge.dm.engine.youtube.YouTube
 import com.surge.dm.engine.youtube.YtDlp
 import com.surge.dm.ui.AddDownloadSheet
@@ -74,7 +89,7 @@ import org.robolectric.annotation.GraphicsMode
 private const val SCROLL = 1_400f
 
 // "Slate" of Surge for Windows: the pictures of both stand side by side. (On a phone the colors come from the wallpaper.)
-private val SlateLight = lightColorScheme(
+internal val SlateLight = lightColorScheme(
     primary = Color(0xFF535A65), onPrimary = Color(0xFFFFFFFF), primaryContainer = Color(0xFFD1D7E4), onPrimaryContainer = Color(0xFF192029),
     inversePrimary = Color(0xFFC0C7D3), secondary = Color(0xFF555A61), onSecondary = Color(0xFFFFFFFF), secondaryContainer = Color(0xFFD1D4DD),
     onSecondaryContainer = Color(0xFF1F242B), tertiary = Color(0xFF878C94), onTertiary = Color(0xFFFFFFFF), tertiaryContainer = Color(0xFFC5C9D2),
@@ -83,7 +98,7 @@ private val SlateLight = lightColorScheme(
     outlineVariant = Color(0xFFC7C6C9), surfaceContainerLowest = Color(0xFFFFFFFF), surfaceContainerLow = Color(0xFFF4F3F6), surfaceContainer = Color(0xFFEFEDF0),
     surfaceContainerHigh = Color(0xFFE9E8EA), surfaceContainerHighest = Color(0xFFE0DFE2), inverseSurface = Color(0xFF2F3033), inverseOnSurface = Color(0xFFF1F0F3),
 )
-private val SlateDark = darkColorScheme(
+internal val SlateDark = darkColorScheme(
     primary = Color(0xFFC0C7D3), onPrimary = Color(0xFF192029), primaryContainer = Color(0xFF454C56), onPrimaryContainer = Color(0xFFE8EEFB),
     inversePrimary = Color(0xFF535A65), secondary = Color(0xFFBDC1CA), onSecondary = Color(0xFF2C3138), secondaryContainer = Color(0xFF40454C),
     onSecondaryContainer = Color(0xFFE4E8F1), tertiary = Color(0xFF92969F), onTertiary = Color(0xFF171C22), tertiaryContainer = Color(0xFF51555D),
@@ -93,9 +108,31 @@ private val SlateDark = darkColorScheme(
     surfaceContainerHigh = Color(0xFF292A2C), surfaceContainerHighest = Color(0xFF363739), inverseSurface = Color(0xFFE3E2E5), inverseOnSurface = Color(0xFF2F3033),
 )
 
+/** Surge as it is, in the colors of the pictures. */
+@Composable internal fun Slate(content: @Composable () -> Unit) = Colored(if (Prefs.theme.value == 2) SlateDark else SlateLight, content)
+@Composable private fun Colored(colors: ColorScheme, content: @Composable () -> Unit) = SurgeTheme {
+    MaterialTheme(colorScheme = colors, motionScheme = MaterialTheme.motionScheme, shapes = MaterialTheme.shapes, typography = MaterialTheme.typography) {
+        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface, content = content)
+    }
+}
+
+/** All of what is on the phone's display, also the windows that lie over each other. */
+internal fun ComposeTestRule.screen(): Bitmap {
+    val whole = Bitmap.createBitmap(824, 1784, Bitmap.Config.ARGB_8888); val canvas = Canvas(whole)
+    val roots = onAllNodes(isRoot())
+    roots.fetchSemanticsNodes().forEachIndexed { i, node ->
+        if (i == 0) canvas.drawBitmap(roots[0].captureToImage().asAndroidBitmap(), 0f, 0f, null)
+        else {
+            val view = (node.root as ViewRootForTest).view.rootView; val spot = IntArray(2); view.getLocationOnScreen(spot)
+            canvas.save(); canvas.translate(spot[0].toFloat(), spot[1].toFloat()); runOnUiThread { view.draw(canvas) }; canvas.restore()
+        }
+    }
+    return whole
+}
+
 /**
  * The pictures of the app on its page on GitHub (build/shots/page-*.png), with free films and open programs as examples: the
- * same six, in the same order, as those of Surge for Windows (windows/src/test/kotlin/com/surge/dm/Look.kt, "w-").
+ * same ones as those of Surge for Windows (windows/src/test/kotlin/com/surge/dm/Look.kt, "w-"). tools/page_pictures.py puts both together.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -141,13 +178,7 @@ class PagePicturesTest {
 
     private fun settle(n: Int = 10) = repeat(n) { rule.mainClock.advanceTimeBy(200); org.robolectric.shadows.ShadowLooper.idleMainLooper(); Thread.sleep(15) }
     private fun until(what: () -> Boolean) { val end = System.currentTimeMillis() + 15_000; while (!what()) { check(System.currentTimeMillis() < end) { "Not there in time" }; settle(1) } }
-    private fun save(name: String) = File(out, "page-$name.png").outputStream().use { rule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
-    /** Surge as it is, in the colors of the pictures. */
-    @Composable private fun Slate(content: @Composable () -> Unit) = SurgeTheme {
-        MaterialTheme(colorScheme = if (Prefs.theme.value == 2) SlateDark else SlateLight, motionScheme = MaterialTheme.motionScheme, shapes = MaterialTheme.shapes, typography = MaterialTheme.typography) {
-            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface, content = content)
-        }
-    }
+    private fun save(name: String) = File(out, "page-$name.png").outputStream().use { rule.screen().compress(Bitmap.CompressFormat.PNG, 100, it) }
     private fun show(name: String, pictures: List<Long> = listOf(4, 5), content: @Composable () -> Unit) {
         rule.mainClock.autoAdvance = false
         rule.setContent { Slate { content() } }
@@ -204,5 +235,48 @@ class PagePicturesTest {
         rule.setContent { Slate { AddDownloadSheet(AddRequest(url = "https://youtu.be/aqz-KE-bpKQ"), {}, preview = true) } }
         until { rule.onAllNodesWithText("1 video found").fetchSemanticsNodes().isNotEmpty() }
         settle(); rule.onNodeWithText("1080p").performClick(); settle(); save("video")
+    }
+    /** A post with photos, three of them ticked. */
+    @Test fun photos() {
+        val names = listOf("harbour", "crane", "ferry", "storm", "tide", "forest", "album"); val sizes = listOf(2048 to 1530, 2048 to 1352, 1738 to 2048, 1080 to 1350, 960 to 960)
+        for (n in names) site.file("/p/$n.jpg", File(TestSite.STREAMS.parentFile, "pictures/$n.jpg").readBytes(), "image/jpeg")
+        val nodes = names.mapIndexed { i, n -> """{"media":{"__typename":"Photo","id":"10$i","viewer_image":{"uri":"${site.base}/p/$n.jpg","width":${sizes[i % 5].first},"height":${sizes[i % 5].second}}}}""" }
+        site.page("/posts/1", """<title>Facebook</title><script type="application/json" data-sjs>{"data":{"node":{"post_id":"5","attachments":[{"styles":{"attachment":{"all_subattachments":{"count":7,"nodes":[${nodes.joinToString(",")}]}}}}],""" +
+            """"comet_sections":{"content":{"story":{"message":{"text":"An evening at the harbour"},"actors":[{"name":"Harbour Films"}]}}}}}}</script>""")
+        FakeYtDlp(File(work, "ph").apply { mkdirs() }).install()
+        Posts.more = mapOf(Regex("/posts/") to Posts.Place.FACEBOOK); Posts.facebook = site.base; Sites.hosts += "127.0.0.1"
+        try {
+            rule.mainClock.autoAdvance = false
+            rule.setContent { Slate { HomeScreen({}, {}, {}); AddDownloadSheet(AddRequest(url = site.base + "/posts/1"), {}) } }
+            until { rule.onAllNodesWithText("7 photos found").fetchSemanticsNodes().isNotEmpty() && site.hits.any { it.path == "/p/storm.jpg" } }; settle()
+            for (n in listOf(1, 3, 4)) rule.onNode(hasContentDescription("Photo $n,", substring = true)).performClick()
+            settle(); rule.onNode(hasContentDescription("Photo 3,", substring = true)).performTouchInput { swipe(Offset(centerX, 0f), Offset(centerX, -470f), durationMillis = 900) }
+            until { names.all { n -> site.hits.any { it.path == "/p/$n.jpg" } } }; settle(20); save("photos")
+        } finally { Posts.more = emptyMap(); Posts.facebook = "https://www.facebook.com"; Sites.hosts -= "127.0.0.1" }
+    }
+    /** What another device scans to connect. */
+    @Test fun code() {
+        val invitation = Invitation("3f".repeat(32), "Pixel 8", listOf("192.168.1.24"), 47821, "q83vEjRWeJASNFZ4mrze8A", "482913", now + 300_000)
+        rule.mainClock.autoAdvance = false
+        rule.setContent { Slate { SettingsPageScreen(SettingsPage.DEVICES, {}); ShowCodeSheet({}, {}) } }
+        // The window asks for a real code when it opens. What is shown is a made-up one.
+        try { settle(); Link.setForTests(invitation = invitation); settle(); rule.onNodeWithText("482 913").assertExists(); save("code") } finally { Link.resetForTests() }
+    }
+    @Test fun schedule() {
+        Prefs.scheduleStart.set(true); Prefs.startAt.set(60); Prefs.scheduleStop.set(true); Prefs.stopAt.set(7 * 60)
+        try { show("schedule", emptyList()) { SettingsPageScreen(SettingsPage.SCHEDULE, {}) } } finally { Prefs.scheduleStart.set(false); Prefs.scheduleStop.set(false) }
+    }
+    /** The same page in several colors: those that Surge for Windows wrote into looks.txt (Look.kt, "w-look"). */
+    @Test fun looks() {
+        var n by mutableStateOf(0); val all = File(TestSite.STREAMS.parentFile, "looks.txt").readLines().map { it.split(" ") }
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            val dark = all[n][0] == "dark"; val c = all[n].drop(1).map { Color(0xFF000000 or it.toLong(16)) }
+            Colored((if (dark) darkColorScheme() else lightColorScheme()).copy(primary = c[0], onPrimary = c[1], primaryContainer = c[2], onPrimaryContainer = c[3], secondary = c[4], onSecondary = c[5], secondaryContainer = c[6], onSecondaryContainer = c[7],
+                background = c[8], surface = c[8], onBackground = c[9], onSurface = c[9], surfaceVariant = c[10], onSurfaceVariant = c[11], outline = c[12], outlineVariant = c[13], surfaceContainerLowest = c[14], surfaceContainerLow = c[15],
+                surfaceContainer = c[16], surfaceContainerHigh = c[17], surfaceContainerHighest = c[18], tertiary = c[19], onTertiary = c[20], tertiaryContainer = c[21], onTertiaryContainer = c[22])) { HomeScreen({}, {}, {}) }
+        }
+        until { listOf(4L, 5L).all { Thumbs.ready(it) != null } }
+        for (i in all.indices) { n = i; settle(); save("look${i + 1}") }
     }
 }

@@ -174,7 +174,7 @@ class PagePicturesTest {
         settle(); save("song")
     }
     @Test fun update() {
-        val news = Updates.News("1.0.32", "", 31_900_000, "", listOf("Reads two more sites", "Torrents with many files open faster"))
+        val news = Updates.News("1.0.33", "", 31_900_000, "", listOf("Reads two more sites", "Torrents with many files open faster"))
         Updates.setForTests(Updates.State.Ready(news))
         // The window as UpdateDialog shows it: a real one would be a picture of its own.
         show("update", listOf(4)) {
@@ -192,7 +192,7 @@ class PagePicturesTest {
         }
     }
     @Test fun updates() {
-        Updates.setForTests(Updates.State.Ready(Updates.News("1.0.32", "", 31_900_000, "", listOf("What is new in this version stands here, before you install it."))))
+        Updates.setForTests(Updates.State.Ready(Updates.News("1.0.33", "", 31_900_000, "", listOf("What is new in this version stands here, before you install it."))))
         show("updates", emptyList()) { com.surge.dm.ui.SettingsPageScreen(com.surge.dm.ui.SettingsPage.UPDATES, {}) }
     }
     @Test fun video() {

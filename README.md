@@ -1,11 +1,9 @@
 <div align="center">
 
-<img src="docs/pictures/icon.png" width="112" alt="">
+<!-- The pictures are put together by tools/page_pictures.py, the moving ones by tools/page_films.py -->
+<img src="docs/pictures/banner.png" width="100%" alt="Surge, a fast, good-looking download manager for Windows and Android. Its window on a PC with the list of downloads, and in front of it a phone with one of them.">
 
-# Surge
-
-**A fast, good-looking download manager for Windows and Android.**<br>
-Files, torrents, videos and music in one list.<br>
+**Files, torrents, videos and music in one list.**<br>
 Free and open source. No ads, no accounts, no tracking.
 
 <a href="https://github.com/dilshan21jan2k/Surge/releases/latest/download/SurgeSetup.exe"><img src="docs/pictures/get-windows.png" width="292" alt="Download for Windows"></a>
@@ -15,9 +13,6 @@ Windows 10 and 11 (64-bit)<br>
 Android 10 and newer
 
 [What it does](#what-it-does) · [Windows](#surge-for-windows) · [Android](#surge-for-android) · [Questions](#questions) · [What's new](CHANGELOG.md)
-
-<!-- The pictures are put together by tools/page_pictures.py, the moving ones by tools/page_films.py -->
-<img src="docs/pictures/top.png" width="100%" alt="Surge for Windows, with the list of downloads and the details of one of them, and beside it the same two pages of Surge for Android">
 
 </div>
 

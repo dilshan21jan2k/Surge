@@ -131,6 +131,8 @@ object Look {
             }
             fun page(f: () -> Unit = {}) { Prefs.colors.set("slate"); Updates.setForTests(Updates.State.None); f() }
             window("w-top", 1920, 1080) { page { Ui.details = 1 } }; window("w-list", 1360, 800) { page() }
+            // For the banner: a narrow window, so that its texts can be read.
+            window("w-banner", 860, 1000) { page { Prefs.sideOpen.set(false) } }
             // The same six, in the same order, as those of the phone app (PagePicturesTest there).
             LiveStore.update(2) { it.copy(peakSpeed = (6.9 * MB).toLong(), torrent = it.torrent!!.copy(pieces = BooleanArray(2764) { i -> i < 650 || i % 17 == 0 || i in 1400..1560 }, downloadingPieces = ((650..664) + (1561..1572)).toSet())) }
             // A folder as on Windows. Here it is just one with a strange name.

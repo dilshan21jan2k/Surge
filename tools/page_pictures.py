@@ -1,18 +1,19 @@
 #!/usr/bin/env python3
-"""Makes the pictures for the page: the two buttons, both apps side by side for the top, both in several colors, the same six screens of
-each app, for wide screens and for phones, and the picture that stands beside a link to the page. README.md shows them.
+"""Makes the pictures for the page: the banner at the top, the two buttons, both apps side by side, both in several colors, the same six screens of
+each app, for wide screens and for phones, and the banner again for links to the page. README.md shows them.
 The moving ones are made by page_films.py.
 
     tools/page_pictures.py                                     puts the single pictures together again
     tools/page_pictures.py --windows FOLDER --android FOLDER   takes new ones from the apps first
 
 The new ones come from the apps themselves, with the same made-up downloads and in the same colors ("Slate"):
-  Windows   com.surge.dm.Look (windows/src/test) with -Dsurge.scale=2 and the names w-top w-list w-photos w-song w-code w-schedule
+  Windows   com.surge.dm.Look (windows/src/test) with -Dsurge.scale=2 and the names w-top w-list w-banner w-photos w-song w-code w-schedule
             w-update w-look. The last one also writes looks.txt, which belongs into android/app/src/test/resources.
   Android   the test PagePicturesTest, which writes android/build/shots/page-*.png
 Needs Python 3 with Pillow.
 """
 import argparse
+import math
 import pathlib
 import re
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
@@ -42,6 +43,7 @@ def take(folder, system):
     shots = {name: whole(name) for name, _ in SHOTS}
     if system == "windows":
         shots["top"] = whole("top")
+        shots["banner"] = whole("banner")
     else:
         shots["details"] = whole("details")
     shots["looks"] = bands([whole(f"look{i + 1}") for i in range(LOOKS)])
@@ -67,11 +69,11 @@ def bands(shots):
     return out
 
 
-def place(out, shot, x, y):
+def place(out, shot, x, y, blur=12):
     """With a soft shadow, so that light windows stand out."""
     shade = Image.new("L", out.size, 0)
     shade.paste(shot.getchannel("A").point(lambda a: a * 38 // 255), (x, y + 6))
-    out.paste((0x20, 0x26, 0x33), (0, 0), shade.filter(ImageFilter.GaussianBlur(12)))
+    out.paste((0x20, 0x26, 0x33), (0, 0), shade.filter(ImageFilter.GaussianBlur(blur)))
     out.paste(shot, (x, y), shot)
 
 
@@ -167,27 +169,48 @@ def buttons():
         mask = Image.new("L", out.size, 0)
         ImageDraw.Draw(mask).rounded_rectangle((0, 0, out.width - 1, out.height - 1), out.height // 2, fill=255)
         out.putalpha(mask)
-        # See-through at both sides: the space between them when they stand beside each other.
-        whole = Image.new("RGBA", ((width + 12) * 4, height * 4), back + (0,))
-        whole.paste(out.resize((width * 4, height * 4), Image.LANCZOS), (6 * 4, 0))
+        # See-through all around: the space between them when they stand beside or below each other.
+        whole = Image.new("RGBA", ((width + 12) * 4, (height + 8) * 4), back + (0,))
+        whole.paste(out.resize((width * 4, height * 4), Image.LANCZOS), (6 * 4, 4 * 4))
         whole.save(PICTURES / f"get-{system}.png", optimize=True)
         print(f"get-{system}.png", whole.size)
 
 
-def card():
-    """What other sites show beside a link to the page (Settings, Social preview): 1280 by 640, nothing see-through, under 1 MB."""
-    out = Image.new("RGB", (1280, 640), BACK)
+def cookie(draw, x, y, size, color, bumps=12):
+    """One of the shapes of Material You, as the apps have them: a circle with soft bumps."""
+    points = ((t / 720 * 2 * math.pi) for t in range(720))
+    draw.polygon([(x + size * (1 + 0.055 * math.cos(bumps * t)) * math.cos(t), y + size * (1 + 0.055 * math.cos(bumps * t)) * math.sin(t)) for t in points], fill=color)
+
+
+def banner():
+    """The first picture of the page, and the same smaller for other sites that show a link to it (Settings, Social preview: 1280 by 640,
+    nothing see-through, under 1 MB). Everything is measured for 1280 by 640 and drawn twice as large."""
+    of = lambda *v: tuple(round(n * 2) for n in v)
+    fine = Image.new("RGB", (1280 * 4, 640 * 4), BACK)
+    draw = ImageDraw.Draw(fine)
+    cookie(draw, 1216 * 4, 34 * 4, 190 * 4, (0xC6, 0xCD, 0xD9))
+    cookie(draw, 30 * 4, 716 * 4, 180 * 4, (0xDD, 0xE1, 0xE8))
+    out = fine.resize(of(1280, 640), Image.LANCZOS)
     draw = ImageDraw.Draw(out)
-    icon = Image.open(PICTURES / "icon.png").convert("RGBA").resize((112, 112), Image.LANCZOS)
-    out.paste(icon, (64, 104), icon)
-    draw.text((60, 236), "Surge", font=ImageFont.truetype(FONT, 104), fill=INK)
+    icon = Image.open(PICTURES / "icon.png").convert("RGBA").resize(of(112, 112), Image.LANCZOS)
+    out.paste(icon, of(60, 114), icon)
+    draw.text(of(55, 244), "Surge", font=ImageFont.truetype(FONT, 104 * 2), fill=INK)
     for i, line in enumerate(["A fast, good-looking", "download manager for", "Windows and Android."]):
-        draw.text((64, 378 + i * 46), line, font=ImageFont.truetype(FONT, 34), fill=(0x4B, 0x4B, 0x4E))
-    for file, width, x, y in (("windows-list.png", 1020, 496, 74), ("android-list.png", 226, 1004, 112)):
-        shot = Image.open(PICTURES / file).convert("RGBA")
-        place(out, shot.resize((width, round(shot.height * width / shot.width)), Image.LANCZOS), x, y)
-    out.save(PICTURES / "card.png", optimize=True)
-    print("card.png", out.size, (PICTURES / "card.png").stat().st_size)
+        draw.text(of(60, 388 + i * 44), line, font=ImageFont.truetype(FONT, 32 * 2), fill=(0x4B, 0x4B, 0x4E))
+    # The window goes out of the picture between two of its rows, and the phone stands where no text is behind it.
+    pc = Image.open(PICTURES / "windows-banner.png").convert("RGBA")
+    scale = (640 - 48) / 817.5
+    place(out, pc.resize(of(860 * scale, 1000 * scale), Image.LANCZOS), *of(456, 48), blur=22)
+    phone = Image.open(PICTURES / "android-details.png").convert("RGBA")
+    phone = phone.crop((0, 0, phone.width, 1752))  # Between two rows as well.
+    line = Image.new("RGB", phone.size, (0xC9, 0xCC, 0xD3))
+    phone.paste(line, (0, 0), rounded(phone.size, 56, line=3))
+    phone.putalpha(rounded(phone.size, 56))
+    place(out, phone.resize(of(216, 216 * phone.height / phone.width), Image.LANCZOS), *of(1005, 126), blur=22)
+    small = out.resize((1280, 640), Image.LANCZOS)
+    small.save(PICTURES / "card.png", optimize=True)
+    print("card.png", small.size, (PICTURES / "card.png").stat().st_size)
+    save(out, "banner.png", 56)
 
 
 ask = argparse.ArgumentParser()
@@ -199,9 +222,10 @@ if new.windows:
 if new.android:
     take(new.android, "android")
 buttons()
+# The profile page of the one who made Surge shows this one, so its name stays.
 top("top.png", ["windows.png", "android-list.png", "android-details.png"], 2400, 56, 40, 67)
 top("looks.png", ["windows-looks.png", "android-looks.png"], 2400, 56, 44, 67)
-card()
+banner()
 sheet("windows", "windows-all.png", 2, 2000, 914, 60, 52, 38, 56)
 sheet("windows", "windows-all-phone.png", 1, 1080, 984, 48, 60, 46, 56)
 sheet("android", "android-all.png", 3, 2000, 470, 130, 56, 38, 56)

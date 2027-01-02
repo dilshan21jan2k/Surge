@@ -8,6 +8,7 @@
 ## Android 1.0.32
 - An unfinished download or a link that comes from another device waits in the list, paused, until you resume it.
 - The page you have open stays open when the phone changes its colors or its text size.
+- Surge uses less battery while something in the list is paused.
 
 ## Windows 1.0.9
 - Connect your devices: in the same Wi-Fi, downloads move between PC and phone, or between two PCs, and go on there from where they were.

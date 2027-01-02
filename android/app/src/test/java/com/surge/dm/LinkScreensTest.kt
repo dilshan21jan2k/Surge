@@ -153,6 +153,22 @@ class LinkScreensTest {
         org.robolectric.shadows.ShadowLooper.idleMainLooper(); rule.mainClock.advanceTimeBy(16)
     }
 
+    /** A screen that is drawn all the time costs battery. What came from another device may wait for days. */
+    @Test fun `while nothing moves nothing is drawn`() {
+        DownloadStore.items.value.filter { it.status != Status.PAUSED }.forEach { DownloadStore.remove(it.id) }
+        val details = androidx.compose.runtime.mutableStateOf<Long?>(null)
+        show { details.value?.let { com.surge.dm.ui.DetailScreen(it, {}) } ?: HomeScreen({}, {}, {}, {}, {}, {}) }
+        fun busy() = androidx.compose.runtime.Recomposer.runningRecomposers.value.any { it.hasPendingWork }
+        for (now in listOf(null, 2L, 4L)) {
+            details.value = now; settle(20)
+            var still = 0; repeat(200) { if (still < 20) { rule.mainClock.advanceTimeBy(50); org.robolectric.shadows.ShadowLooper.idleMainLooper(); still = if (busy()) 0 else still + 1 } }
+            assertEquals("rests with the details of $now", 20, still)
+        }
+        // And it does draw while something is downloading.
+        DownloadStore.update(4) { it.copy(status = Status.DOWNLOADING) }; settle(); assertTrue(busy())
+        DownloadStore.update(4) { it.copy(status = Status.PAUSED) }; settle(20); assertTrue(!busy())
+    }
+
     @Test fun `sliding a running download asks one thing, once`() {
         home()
         val card = rule.onNodeWithText("ubuntu-24.04.3-desktop-amd64.iso")

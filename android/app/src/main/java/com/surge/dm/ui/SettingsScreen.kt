@@ -614,7 +614,7 @@ private fun StoragePage() {
                     LinearWavyProgressIndicator(
                         progress = { ((total - free).toFloat() / total).coerceIn(0f, 1f) },
                         modifier = Modifier.fillMaxWidth().padding(start = 46.dp),
-                        amplitude = { 0f },
+                        amplitude = { 0f }, waveSpeed = 0.dp,
                     )
                 }
             }

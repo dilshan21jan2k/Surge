@@ -5,7 +5,9 @@ package com.surge.dm.ui.components
 import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -37,6 +39,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.Archive
@@ -45,7 +48,6 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Search
@@ -62,32 +64,35 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.WavyProgressIndicatorDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.produceState
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
-import com.surge.dm.data.DownloadItem
-import com.surge.dm.data.Status
-import com.surge.dm.engine.Thumbs
-import com.surge.dm.engine.grab.GrabFile
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.surge.dm.data.Category
+import com.surge.dm.data.DownloadItem
+import com.surge.dm.data.Status
+import com.surge.dm.engine.Thumbs
+import com.surge.dm.engine.grab.GrabFile
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 /**
  * The page layout used everywhere (Metrolist style): a plain top bar with the back arrow,
@@ -355,12 +360,19 @@ fun WavyProgress(progress: Float?, moving: Boolean, modifier: Modifier = Modifie
     } else {
         val animated by animateFloatAsState(progress, label = "progress")
         val flat: (Float) -> Float = { 0f }
+        // A wave that goes on draws the screen again and again, also when it's flat. So it ends a moment after the movement: by then it's flat.
+        var waves by remember { mutableStateOf(moving) }
+        LaunchedEffect(moving) {
+            if (waves && !moving) animate(0f, 1f, animationSpec = tween(700)) { _, _ -> }
+            waves = moving
+        }
         LinearWavyProgressIndicator(
             progress = { animated },
             modifier = modifier.fillMaxWidth(),
             color = color,
             stopSize = 0.dp,
             amplitude = if (moving) WavyProgressIndicatorDefaults.indicatorAmplitude else flat,
+            waveSpeed = if (moving || waves) WavyProgressIndicatorDefaults.LinearDeterminateWavelength else 0.dp,
         )
     }
 }
